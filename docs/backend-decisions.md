@@ -30,4 +30,24 @@ Where the dossier was silent, this is what the backend does and why. The dossier
 - **`Customer` derived fields on generic CRUD:** staff may edit a customer through the generated form, so a `resolveInput` hook normalises the phone, keeps `phoneLast4`, lower-cases the email and gives a new row its `publicToken`. `saveCustomer` goes through the same rules.
 - **Money list read access** is `canTakePayments` or `canViewReports` exactly as the dossier says; `Invoice` also opens to `canManageAccounts`.
 - **Role read:** only dashboard staff may query `Role`; a customer's own role reaches the session through Keystone's sudo read.
-- **Lint:** the starter's root `eslint.config.mjs` (outside the backend's write scope) fails to load with the installed eslint-config-next 16. `npm run lint` uses `scripts/eslint.backend.config.mjs` over the backend folders.
+- **Lint:** the root `eslint.config.mjs` now uses eslint-config-next 16's flat exports directly (FlatCompat cannot load them), over the whole repo. Rules the starter's dashboard code predates are warnings, as in Openfront Tutor.
+- **`.keystone/`** is build output (`keystone build` writes it before every dev, build and migration) and is no longer tracked.
+
+## Counter loop (milestone 2)
+
+Where the dossier is silent, these were decided here.
+
+- **Pricing rules are copied onto the order** (`Order.pricingSnapshot`, `OrderLine.minimumWeightGrams`, `OrderLine.expressSurchargeBps`, `OrderAdjustment.baseAmount`) when it is taken. A later change to settings or the price list never re-prices an existing order; `recalcOrder` reads only the order's own rows.
+- **Order of discounts:** first order, standing customer discount, manual discount, promo code, claim waiver, each on what is left. Fees (minimum, delivery, express, nothing-out) are fixed before discounts. Tax is worked out per line on the discounted amount and rounded per line. An order discount is shared across lines by size, to the cent.
+- **One approval action for price changes:** a line price or discount beyond `overrideLimitPct`, and an order discount beyond it, both need `price_override`.
+- **Manager PINs** are 4 to 8 digits, stored with scrypt, unique among managers (the PIN alone says who approved). Five wrong PINs in ten minutes locks the asking user out for the rest of that window. An approval is a single-use token valid five minutes, bound to the action and the person who asked. A manager's own session needs no PIN; the approval row is still written.
+- **Tip per order** is the order's share of `Payment.tipAmount`; `PaymentAllocation` has no tip column.
+- **`markReady` in order-tracking mode** moves a `received` order through `in_process` itself (two event rows), so a small shop taps once.
+- **Cash rounding** with scope `cash_only` is a `rounding` adjustment on the order with the largest balance, added when cash settles everything due.
+- **Messages** are sent after the command commits. Links are built only from `APP_URL` (never from request headers). A channel that cannot send (no contact, opted out, provider not configured) is logged as `skipped` with the full text, so staff can read it out or copy it.
+- **SMS adapter path** is `features/integrations/notifications/sms/twilio.ts` as dossier 7.2 names it; email is `notifications/email/smtp.ts`.
+- **Setup** (`runOnboarding`) creates configuration only: settings, the first location, roles, payment providers, message templates and the starter catalog with the dossier 1.1 reference prices, which the owner edits before saving. It creates no customers and no orders, and refuses to run twice.
+- **Extra read commands** not named in 5.9, added because the screens need them: `setupStatus`, `starterCatalog`, `posCatalog`, `customerDetail`, and `setMyPin` / `setStaffPin`.
+- **Print pages** answer 404 (not 401) to anyone without a staff session or the order's public token, so an id cannot be probed. Tags are staff only. `?print=1` opens the print dialog.
+- **Code 128** uses code set B only (ASCII 32 to 127), which covers every code the system prints.
+- **Tests** empty the test database at the start of each file, because the product is one business per deployment. They refuse any database whose name does not end in `_test`.
