@@ -18,7 +18,7 @@ export function Checkout({initial,prepay}:{initial?:any;prepay?:any}) {
   const [receipt,setReceipt]=useState<any>(null)
   const [scan,setScan]=useState('')
   const key=useRef('')
-  const orders=data?[...data.ready,...(prepay&&!data.ready.some((o:any)=>o.id===prepay.id)?[prepay]:[])]:[]
+  const orders=data?[...data.ready,...(prepay&&!data.ready.some((o:any)=>o.id===prepay.id)?[data.inProgress.find((o:any)=>o.id===prepay.id)||prepay]:[])]:[]
   const chosen=orders.filter((o:any)=>selected.includes(o.id))
   const due=chosen.reduce((n:number,o:any)=>n+(o.postedToAccountAt?0:Math.max(o.balanceAmount,0)),0)
   const currency=data?.currencyCode||'USD'

@@ -5,9 +5,10 @@ import { ActionForm } from '../lib/ActionForm'
 import { Btn, Field, inputClass } from '../lib/ui'
 import { CustomerPicker } from '../customers/CustomerPicker'
 export function OrderControls({data}:{data:any}) {
-  const {order:o,actions:a,links}=data
+  const {order:o,actions:a}=data
   const [show,setShow]=useState('')
   const [customer,setCustomer]=useState<any>(null)
+  const [printUrl,setPrintUrl]=useState('')
   const reason=<Field label="Reason"><input className={inputClass} name="reason" required/></Field>
   return <section className="grid gap-3 rounded-lg border p-4"><div className="flex flex-wrap gap-2">
     {a.detail&&<Link className="rounded border px-3 py-2 text-sm" href={'/dashboard/platform/detail/'+o.id}>Detail order</Link>}
@@ -17,8 +18,9 @@ export function OrderControls({data}:{data:any}) {
     {a.release&&o.balanceAmount<=0&&<ActionForm op="releaseOrder" vars={{orderIds:[o.id]}} label="Release order"/>}
     {['markReady','setRack','hold','reopen','cancel','reassignCustomer'].filter(k=>a[k]).map(k=><Btn key={k} onClick={()=>setShow(show===k?'':k)}>{({markReady:'Mark ready',setRack:'Set rack',hold:o.onHold?'Remove hold':'Hold',reopen:'Reopen',cancel:'Cancel order',reassignCustomer:'Change customer'} as Record<string,string>)[k]}</Btn>)}
     {a.release&&o.balanceAmount>0&&<Btn onClick={()=>setShow(show==='unpaid'?'':'unpaid')}>Release unpaid (approval)</Btn>}
-    {a.reprint&&<><ActionForm op="reprint" vars={{orderId:o.id,what:'ticket'}} label="Open ticket / print" after={d=>window.open(d.url,'_blank')}/><ActionForm op="reprint" vars={{orderId:o.id,what:'tags'}} label="Open tags / print" after={d=>window.open(d.url,'_blank')}/></>}
+    {a.reprint&&<><ActionForm op="reprint" vars={{orderId:o.id,what:'ticket'}} label="Open ticket / print" after={d=>setPrintUrl(d.url)}/><ActionForm op="reprint" vars={{orderId:o.id,what:'tags'}} label="Open tags / print" after={d=>setPrintUrl(d.url)}/></>}
   </div>
+  {printUrl&&<a className="underline" target="_blank" rel="noreferrer" href={printUrl}>Open print page</a>}
   {show==='markReady'&&<ActionForm op="markReady" vars={{orderIds:[o.id]}} label="Confirm ready" toVars={f=>({rackLabel:String(f.get('rack')),bagsOut:Number(f.get('bags')),hangingCount:Number(f.get('hanging')),confirmedPieceCount:Number(f.get('pieces'))})}><Field label="Rack label"><input className={inputClass} name="rack" defaultValue={o.rackLabel} required/></Field><Field label="Bags out"><input className={inputClass} name="bags" type="number" min="0" defaultValue="1"/></Field><Field label="Hanging pieces"><input className={inputClass} name="hanging" type="number" min="0" defaultValue={o.pieceCount}/></Field><Field label="Confirmed piece count"><input className={inputClass} name="pieces" type="number" min="0" defaultValue={o.pieceCount}/></Field></ActionForm>}
   {show==='setRack'&&<ActionForm op="setRack" vars={{orderIds:[o.id]}} label="Save rack" toVars={f=>({rackLabel:String(f.get('rack'))})}><Field label="Rack label"><input className={inputClass} name="rack" required defaultValue={o.rackLabel}/></Field></ActionForm>}
   {show==='hold'&&<ActionForm op="setOrderHold" vars={{orderId:o.id,onHold:!o.onHold}} label={o.onHold?'Remove hold':'Put on hold'} toVars={f=>({reason:String(f.get('reason'))})}>{reason}</ActionForm>}
