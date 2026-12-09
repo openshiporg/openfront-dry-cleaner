@@ -128,6 +128,23 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
           </SidebarMenu>
         </SidebarGroup>
 
+        <SidebarGroup>
+          <SidebarGroupLabel>Counter</SidebarGroupLabel>
+          <SidebarMenu>
+            {[
+              ['Today', '/dashboard/platform/today'],
+              ['New order', '/dashboard/platform/pos'],
+              ['Orders', '/dashboard/platform/orders'],
+              ['Pickup / checkout', '/dashboard/platform/checkout'],
+              ['Customers', '/dashboard/platform/customers'],
+              ['Setup', '/dashboard/platform/setup'],
+              ['Catalog', '/dashboard/products'],
+              ['Locations', '/dashboard/locations'],
+              ['Store settings', '/dashboard/store-settings'],
+            ].map(([title, href]) => <SidebarMenuItem key={href}><SidebarMenuButton asChild isActive={isLinkActive(href)}><Link href={href} onClick={() => setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}
+          </SidebarMenu>
+        </SidebarGroup>
+
         {/* Models Dropdown - Collapsible */}
         {dashboardItems.map((dashboardItem) => (
         <SidebarGroup key={dashboardItem.title}>
