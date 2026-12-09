@@ -1,4 +1,5 @@
 'use client'
+import { Input } from '../lib/ui'
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { runOperation } from './request'
@@ -20,5 +21,5 @@ export function ActionForm({ op, vars, children, label, toVars, approval, after 
       if(!r.success)throw new Error(r.error||'Could not complete this action.')
       setInfo('Saved.');after?.(r.data);router.refresh()
     }catch(err){setError(err instanceof Error?err.message:'Could not complete this action.')}finally{setPending(false)}
-  }}>{children}{approval&&<Field label="Manager PIN"><input className={inputClass} name="managerPin" type="password" inputMode="numeric" autoComplete="off" required /></Field>}<Btn type="submit" disabled={pending}>{pending?'Saving…':label}</Btn>{error&&<p role="alert">{error}</p>}{info&&<Notice>{info}</Notice>}</form>
+  }}>{children}{approval&&<Field label="Manager PIN"><Input className={inputClass} name="managerPin" type="password" inputMode="numeric" autoComplete="off" required /></Field>}<Btn type="submit" disabled={pending}>{pending?'Saving…':label}</Btn>{error&&<p role="alert">{error}</p>}{info&&<Notice>{info}</Notice>}</form>
 }

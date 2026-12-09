@@ -101,7 +101,7 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
   return (
     <SidebarComponent collapsible="icon">
       <SidebarHeader>
-        <SidebarMenuButton asChild>
+        <SidebarMenuButton asChild className="h-auto min-h-14">
           <div className="group-has-[[data-collapsible=icon]]/sidebar-wrapper:hidden p-2">
             <Logo />
           </div>
