@@ -21,9 +21,16 @@ if (!name.endsWith('_test')) {
   process.exit(1)
 }
 // The scratch server is shared by many repos: keep this run to a few connections.
-const pooled = /[?&]connection_limit=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}connection_limit=6&pool_timeout=60`
-const env = { ...process.env, DATABASE_URL: pooled, NODE_ENV: 'test' }
+const pooled = /[?&]connection_limit=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}connection_limit=6&pool_timeout=0`
+// The scratch server is a network hop away (about 0.5 s a statement), so parallel commands queue for longer than the product's defaults allow.
+const env = { TRANSACTION_MAX_WAIT_MS: '900000', TRANSACTION_TIMEOUT_MS: '900000', ...process.env, DATABASE_URL: pooled, NODE_ENV: 'test' }
 
-if (spawnSync('npx', ['prisma', 'migrate', 'deploy'], { stdio: 'inherit', env: { ...env, DATABASE_URL: url } }).status !== 0) process.exit(1)
+// The server is sometimes unreachable for a moment: try the migration step up to five times before giving up.
+let migrated = false
+for (let attempt = 1; attempt <= 5 && !migrated; attempt++) {
+  migrated = spawnSync('npx', ['prisma', 'migrate', 'deploy'], { stdio: 'inherit', env: { ...env, DATABASE_URL: url } }).status === 0
+  if (!migrated && attempt < 5) spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'])
+}
+if (!migrated) process.exit(1)
 const files = only.length ? db : [...unit, ...db]
 process.exit(spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', ...files], { stdio: 'inherit', env }).status ?? 1)

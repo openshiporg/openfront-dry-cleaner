@@ -40,8 +40,11 @@ export function guarded(prisma: PrismaClient): PrismaClient {
  * history lists deny every generic write (dossier 5.1), and a command needs
  * the lock, the checks and the writes in one transaction.
  */
+/** Tunable for a database that is far from the server; the defaults suit one next to it. */
+const limit = (name: string, fallback: number) => { const n = Number(process.env[name]); return Number.isInteger(n) && n >= 1000 ? n : fallback }
+
 export function transaction<T>(prisma: PrismaClient, work: (tx: Tx) => Promise<T>): Promise<T> {
-  return guarded(prisma).$transaction(async (tx) => work(guardKeystonePrismaResults(tx)), { maxWait: 30_000, timeout: 60_000 })
+  return guarded(prisma).$transaction(async (tx) => work(guardKeystonePrismaResults(tx)), { maxWait: limit('TRANSACTION_MAX_WAIT_MS', 30_000), timeout: limit('TRANSACTION_TIMEOUT_MS', 60_000) })
 }
 
 /** Raw SQL: Prisma has no advisory-lock call. Parameters are bound, never interpolated. */

@@ -97,25 +97,28 @@ async function insertLines(tx: Tx, order: Pick<Order, 'id' | 'ticketNumber' | 'c
   let index = (await tx.garment.aggregate({ where: { orderId: order.id }, _max: { pieceIndex: true } }))._max.pieceIndex ?? 0
   let sortOrder = await tx.orderLine.count({ where: { orderId: order.id } })
   const now = new Date()
-  for (const l of lines) {
-    const line = await tx.orderLine.create({ data: {
-      orderId: order.id, productId: l.productId, kind: l.kind, name: l.name, sectionKind: l.sectionKind, quantity: l.quantity, piecesPerUnit: l.piecesPerUnit, weightGrams: l.weightGrams, minimumWeightGrams: l.minimumWeightGrams,
-      expressSurchargeBps: l.expressSurchargeBps, unitPrice: l.unitPrice, listUnitPrice: l.listUnitPrice, upcharges: l.upcharges as unknown as Json, discountAmount: l.discountAmount, overrideReason: l.overrideReason,
-      overrideApprovedById: l.overrideReason || l.discountAmount ? approverId : null, taxable: l.taxable, notes: l.notes, itemNotes: l.itemNotes, releaseFormText: l.releaseFormText,
-      releaseAcceptedBy: l.releaseAcceptedBy, releaseAcceptedAt: l.releaseAcceptedBy ? now : null, dueAt: l.dueAt, sortOrder: sortOrder++,
-    } })
-    const garments = await tx.garment.createManyAndReturn({ data: Array.from({ length: l.pieceCount }, (_, i) => {
-      const piece = l.pieces[i] ?? {}
-      index++
-      return {
-        orderId: order.id, lineId: line.id, kind: l.garmentKind, pieceIndex: index, code: `${order.ticketNumber}-${String(index).padStart(2, '0')}`, stage: 'tagged', locationId: order.currentLocationId,
-        description: cleanText(piece.description, 200) || l.name, color: cleanText(piece.color, 40), brand: cleanText(piece.brand, 60), material: cleanText(piece.material, 60), pattern: cleanText(piece.pattern, 60),
-        conditionNotes: (Array.isArray(piece.conditionNotes) ? piece.conditionNotes.map((n) => cleanText(n, 80)).filter(Boolean).slice(0, 20) : []) as Json, conditionText: cleanText(piece.conditionText, 500), labelCode: cleanText(piece.labelCode, 64),
-      }
-    }), select: { id: true } })
-    if (garments.length) await tx.garmentEvent.createMany({ data: garments.map((g) => ({ garmentId: g.id, orderId: order.id, fromStage: '', toStage: 'tagged', mode: 'create', locationId: order.currentLocationId, actorId: actor.userId })) })
-    if (l.tasks.length) await tx.alterationTask.createMany({ data: l.tasks.map((t) => ({ lineId: line.id, orderId: order.id, name: t.name, detail: t.detail ?? '', priceAmount: t.priceAmount ?? 0, assignedToId: t.assignedToId || null, vendorId: t.vendorId || null, dueAt: t.dueAt ? new Date(t.dueAt) : l.dueAt ?? order.promisedAt })) })
-  }
+  if (!lines.length) return
+  // Four inserts whatever the size of the order: lines, garments, their first events, alteration tasks.
+  const rows = await tx.orderLine.createManyAndReturn({ select: { id: true, sortOrder: true }, data: lines.map((l) => ({
+    orderId: order.id, productId: l.productId, kind: l.kind, name: l.name, sectionKind: l.sectionKind, quantity: l.quantity, piecesPerUnit: l.piecesPerUnit, weightGrams: l.weightGrams, minimumWeightGrams: l.minimumWeightGrams,
+    expressSurchargeBps: l.expressSurchargeBps, unitPrice: l.unitPrice, listUnitPrice: l.listUnitPrice, upcharges: l.upcharges as unknown as Json, discountAmount: l.discountAmount, overrideReason: l.overrideReason,
+    overrideApprovedById: l.overrideReason || l.discountAmount ? approverId : null, taxable: l.taxable, notes: l.notes, itemNotes: l.itemNotes, releaseFormText: l.releaseFormText,
+    releaseAcceptedBy: l.releaseAcceptedBy, releaseAcceptedAt: l.releaseAcceptedBy ? now : null, dueAt: l.dueAt, sortOrder: sortOrder++,
+  })) })
+  const first = sortOrder - lines.length
+  const lineId = (i: number) => rows.find((r) => r.sortOrder === first + i)!.id
+  const garments = await tx.garment.createManyAndReturn({ select: { id: true }, data: lines.flatMap((l, n) => Array.from({ length: l.pieceCount }, (_, i) => {
+    const piece = l.pieces[i] ?? {}
+    index++
+    return {
+      orderId: order.id, lineId: lineId(n), kind: l.garmentKind, pieceIndex: index, code: `${order.ticketNumber}-${String(index).padStart(2, '0')}`, stage: 'tagged', locationId: order.currentLocationId,
+      description: cleanText(piece.description, 200) || l.name, color: cleanText(piece.color, 40), brand: cleanText(piece.brand, 60), material: cleanText(piece.material, 60), pattern: cleanText(piece.pattern, 60),
+      conditionNotes: (Array.isArray(piece.conditionNotes) ? piece.conditionNotes.map((x) => cleanText(x, 80)).filter(Boolean).slice(0, 20) : []) as Json, conditionText: cleanText(piece.conditionText, 500), labelCode: cleanText(piece.labelCode, 64),
+    }
+  })) })
+  if (garments.length) await tx.garmentEvent.createMany({ data: garments.map((g) => ({ garmentId: g.id, orderId: order.id, fromStage: '', toStage: 'tagged', mode: 'create', locationId: order.currentLocationId, actorId: actor.userId })) })
+  const tasks = lines.flatMap((l, n) => l.tasks.map((t) => ({ lineId: lineId(n), orderId: order.id, name: t.name, detail: t.detail ?? '', priceAmount: t.priceAmount ?? 0, assignedToId: t.assignedToId || null, vendorId: t.vendorId || null, dueAt: t.dueAt ? new Date(t.dueAt) : l.dueAt ?? order.promisedAt })))
+  if (tasks.length) await tx.alterationTask.createMany({ data: tasks })
 }
 
 /** Piece count and the release-form hold follow the lines. */

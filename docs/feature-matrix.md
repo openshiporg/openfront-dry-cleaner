@@ -23,3 +23,16 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 | Issues, redo, claims | 3.6 | | Not built |
 | Unclaimed, day close, reports, jobs | 4.5 | | Not built |
 | Customer and public commands | 5.9 | `my*`, `public*`, `trackOrder` | Not built |
+
+## Dossier 5.10 invariants
+
+| Invariant | State | Test |
+| --- | --- | --- |
+| 1 Ticket numbers unique and gapless under 20 parallel drop-offs | tested | `invariants.test.ts` |
+| 2 Totals equal a separate calculation | tested (200 random orders without a database, 6 saved orders) | `pricing.test.ts`, `invariants.test.ts` |
+| 3 Paid, balance and payment status follow the allocations | tested | `invariants.test.ts` |
+| 7 Ready and release gates, manager approval | tested (garment stages set directly; no scan command yet) | `invariants.test.ts` |
+| 9 A customer login reads no generic list and runs no staff command | tested | `invariants.test.ts` |
+| 11 Every status change writes one event with an actor | tested | `invariants.test.ts` |
+| 12 The counter loop works with no card, email or text provider | tested | `invariants.test.ts` |
+| 4, 5, 6, 8, 10 | not built | later milestones |

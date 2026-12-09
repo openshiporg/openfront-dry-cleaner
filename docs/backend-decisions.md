@@ -51,3 +51,12 @@ Where the dossier is silent, these were decided here.
 - **Print pages** answer 404 (not 401) to anyone without a staff session or the order's public token, so an id cannot be probed. Tags are staff only. `?print=1` opens the print dialog.
 - **Code 128** uses code set B only (ASCII 32 to 127), which covers every code the system prints.
 - **Tests** empty the test database at the start of each file, because the product is one business per deployment. They refuse any database whose name does not end in `_test`.
+
+## Counter loop follow-up (invariant tests)
+
+- **Order writes are batched.** `insertLines` writes lines, garments, first garment events and alteration tasks in four inserts whatever the order size. `recalcOrder` writes only the line and adjustment rows whose numbers changed, so a payment costs no line writes.
+- **Transaction limits can be tuned.** `TRANSACTION_MAX_WAIT_MS` and `TRANSACTION_TIMEOUT_MS` (optional, milliseconds) override the defaults of 30 s and 60 s. Nothing depends on them being set. The test runner raises them because the scratch database is a network hop away (about 0.3 s a statement).
+- **Test runner.** It retries the migration step up to five times, and uses `pool_timeout=0` so parallel commands queue instead of failing. The test Prisma client is wrapped in the same guard the commands use, so a failed statement can never be read as a value.
+- **Invariant 2 is tested twice.** 200 seeded random orders compare the pricing engine with a second calculation in `tests/dry-cleaner/expected-totals.ts` that shares no code with it (no database). Six saved orders are then compared with the same calculation through `createCounterOrder`; 200 saved orders would take over an hour on the scratch database.
+- **Invariant 7 sets garment stages directly** in the test, because the plant scan command belongs to a later milestone.
+- **A message that cannot be logged is dropped.** `notify` runs after the command commits and never throws. If the database is unreachable at that moment the message is not sent and no log row exists; the error goes to the server log. A retry belongs with the jobs milestone.

@@ -94,3 +94,38 @@ test('Code 128 set B: the mod-103 check symbol, and 11 modules per symbol plus t
   assert.match(code128Svg('10001'), /^<svg /)
   assert.throws(() => code128Values('é'))
 })
+
+test('200 random orders: the engine equals a separate calculation (pieces, weight, upcharges, discounts, promo, minimum, fees, tax inside and on top)', async () => {
+  const { expectedTotals, seeded } = await import('./expected-totals')
+  for (let n = 1; n <= 200; n++) {
+    const r = seeded(n)
+    const c: import('./expected-totals').Case = {
+      weightUnit: r.pick(['lb', 'kg'] as const), expressPct: r.chance(0.25) ? r.pick([25, 50, 100]) : 0, minimumAmount: r.chance(0.3) ? r.int(500, 6000) : 0,
+      deliveryFee: r.chance(0.3) ? r.int(100, 900) : 0, deliveryFreeOver: r.chance(0.5) ? r.int(2000, 8000) : 0, firstOrderPct: r.chance(0.2) ? r.pick([5, 10, 20]) : 0, standingBps: r.chance(0.25) ? r.pick([500, 750, 1000, 1250]) : 0,
+      manual: r.chance(0.3) ? (r.chance(0.5) ? { percentBps: r.int(1, 30) * 100, amount: 0 } : { percentBps: 0, amount: r.int(50, 4000) }) : null,
+      promo: r.chance(0.3) ? (r.chance(0.5) ? { percentBps: r.int(1, 40) * 100, amount: 0, minimumSubtotal: r.int(0, 3000) } : { percentBps: 0, amount: r.int(100, 2500), minimumSubtotal: r.int(0, 3000) }) : null,
+      taxBps: r.chance(0.15) ? 0 : r.pick([600, 725, 800, 875, 1000, 2000]), inclusive: r.chance(0.35), taxDeliveryFee: r.chance(0.5), taxExpressFee: r.chance(0.5),
+      lines: Array.from({ length: r.int(1, 8) }, () => {
+        const weight = r.chance(0.2)
+        const quantity = weight ? 1 : r.int(1, 6)
+        const unitPrice = weight ? r.int(120, 600) : r.int(150, 6000)
+        const grams = weight ? r.int(300, 20_000) : 0
+        const minimumGrams = weight && r.chance(0.5) ? r.pick([2000, 4536, 5000]) : 0
+        const base = weight ? Math.round((Math.max(grams, minimumGrams) * unitPrice) / 400) : unitPrice * quantity
+        return { weight, quantity, unitPrice, grams, minimumGrams, taxable: r.chance(0.85), lineDiscount: r.chance(0.2) ? r.int(1, Math.max(1, Math.floor(base / 3))) : 0,
+          upcharges: Array.from({ length: r.chance(0.4) ? r.int(1, 2) : 0 }, () => (r.chance(0.5) ? { percentBps: r.pick([1000, 2000, 2500, 5000]) } : { amount: r.int(50, 500) })) }
+      }),
+    }
+    const got = computeTotals({
+      lines: c.lines.map((l) => line({ kind: l.weight ? 'weight' : 'piece', quantity: l.quantity, unitPrice: l.unitPrice, weightGrams: l.grams, minimumWeightGrams: l.minimumGrams, expressSurchargeBps: c.expressPct * 100, discountAmount: l.lineDiscount, taxable: l.taxable,
+        upcharges: l.upcharges.map((u) => ({ name: 'Extra', kind: u.percentBps ? 'percent' as const : 'amount' as const, amount: u.amount ?? 0, percentBps: u.percentBps ?? 0, taxable: true })) })),
+      snapshot: { ...EMPTY_SNAPSHOT, weightUnit: c.weightUnit, minimumAmount: c.minimumAmount, deliveryFeeAmount: c.deliveryFee, deliveryFeeFreeOverAmount: c.deliveryFreeOver, taxDeliveryFee: c.taxDeliveryFee, taxExpressFee: c.taxExpressFee,
+        firstOrderDiscountBps: c.firstOrderPct * 100, standingDiscountBps: c.standingBps, promo: c.promo ? { code: 'CODE', kind: c.promo.percentBps ? 'percent' : 'amount', percentBps: c.promo.percentBps, amount: c.promo.amount, minimumSubtotalAmount: c.promo.minimumSubtotal } : null },
+      manual: c.manual ? [{ kind: 'manual_discount', label: '', percentBps: c.manual.percentBps, baseAmount: c.manual.amount }] : [], taxRateBps: c.taxBps, pricesIncludeTax: c.inclusive, taxExempt: false,
+    })
+    const want = expectedTotals(c)
+    assert.deepEqual({ subtotalAmount: got.subtotalAmount, discountAmount: got.discountAmount, feesAmount: got.feesAmount, taxAmount: got.taxAmount, totalAmount: got.totalAmount }, want, `case ${n}`)
+    assert.ok(got.totalAmount >= 0, `case ${n}`)
+    assert.equal(got.lines.reduce((s, l) => s + l.orderDiscountAmount, 0) + c.lines.reduce((s, l) => s + l.lineDiscount, 0), got.discountAmount, `case ${n}`)
+  }
+})

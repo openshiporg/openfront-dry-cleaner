@@ -12,9 +12,10 @@ import { COUNTER_ROLE, MANAGER_ROLE, OWNER_ROLE, type Session } from '../../feat
 import { ensureBasics, runOnboarding, type OnboardingInput } from '../../features/keystone/utils/setup'
 import { setStaffPin } from '../../features/keystone/utils/approvals'
 import { saveCustomer } from '../../features/keystone/utils/customers'
-import { transaction } from '../../features/keystone/utils/business'
+import { guarded, transaction } from '../../features/keystone/utils/business'
 
-export const prisma = keystoneContext.prisma as PrismaClient
+// Keystone's client hands a failed statement back as a value; the guard turns it into a thrown error, so a test can never pass over one.
+export const prisma = guarded(keystoneContext.prisma as PrismaClient)
 export const uid = () => randomUUID().slice(0, 8)
 export const key = () => randomUUID()
 
@@ -26,8 +27,18 @@ export function assertTestDatabase() {
 /** Empties every table of the test database. Refuses any database not named `*_test`. */
 export async function emptyDatabase() {
   assertTestDatabase()
-  const tables = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`)
-  if (tables.length) await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`)
+  // The first statement opens the connection to a server a network hop away; give that three tries.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const tables = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`)
+      if (!Array.isArray(tables) || !tables.length) throw new Error('The test database has no tables: run the migrations first.')
+      await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`)
+      return
+    } catch (error) {
+      if (attempt === 3) throw error
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+  }
 }
 
 type RoleDef = typeof OWNER_ROLE

@@ -186,15 +186,23 @@ export async function recalcOrder(tx: Tx, orderId: string) {
     manual: manualRows.map((m) => ({ id: m.id, kind: m.kind as ManualAdjustment['kind'], label: m.label, percentBps: m.percentBps, baseAmount: m.baseAmount })),
     taxRateBps: order.taxRateBps, pricesIncludeTax: order.pricesIncludeTax, taxExempt: order.taxExempt,
   })
+  // Only rows whose numbers moved are written, so a payment (which changes no line) costs no line writes.
   for (const [i, line] of lines.entries()) {
     const t = totals.lines[i]
+    if (line.baseAmount === t.baseAmount && line.upchargeAmount === t.upchargeAmount && line.discountAmount === t.discountAmount && line.orderDiscountAmount === t.orderDiscountAmount && line.taxAmount === t.taxAmount && line.totalAmount === t.totalAmount) continue
     await tx.orderLine.update({ where: { id: line.id }, data: { baseAmount: t.baseAmount, upchargeAmount: t.upchargeAmount, discountAmount: t.discountAmount, orderDiscountAmount: t.orderDiscountAmount, taxAmount: t.taxAmount, totalAmount: t.totalAmount } })
   }
-  await tx.orderAdjustment.deleteMany({ where: { orderId, isManual: false } })
-  for (const [i, a] of totals.adjustments.entries()) {
-    const data = { kind: a.kind, label: a.label, amount: a.amount, taxable: a.taxable, taxAmount: a.taxAmount, percentBps: a.percentBps, sortOrder: i }
-    if (a.id) await tx.orderAdjustment.update({ where: { id: a.id }, data })
-    else await tx.orderAdjustment.create({ data: { ...data, orderId, isManual: false, baseAmount: a.baseAmount } })
+  const shape = (a: { kind: string; label: string; amount: number; taxable: boolean; taxAmount: number; percentBps: number; sortOrder: number }) => [a.kind, a.label, a.amount, a.taxable, a.taxAmount, a.percentBps, a.sortOrder].join('|')
+  const wanted = totals.adjustments.map((a, i) => ({ id: a.id, baseAmount: a.baseAmount, data: { kind: a.kind, label: a.label, amount: a.amount, taxable: a.taxable, taxAmount: a.taxAmount, percentBps: a.percentBps, sortOrder: i } }))
+  const computedRows = await tx.orderAdjustment.findMany({ where: { orderId, isManual: false }, orderBy: { sortOrder: 'asc' } })
+  const computedWanted = wanted.filter((a) => !a.id)
+  if (computedRows.map(shape).join('~') !== computedWanted.map((a) => shape(a.data)).join('~')) {
+    if (computedRows.length) await tx.orderAdjustment.deleteMany({ where: { orderId, isManual: false } })
+    if (computedWanted.length) await tx.orderAdjustment.createMany({ data: computedWanted.map((a) => ({ ...a.data, orderId, isManual: false, baseAmount: a.baseAmount })) })
+  }
+  for (const a of wanted.filter((x) => x.id)) {
+    const row = manualRows.find((m) => m.id === a.id)
+    if (!row || shape(row) !== shape(a.data)) await tx.orderAdjustment.update({ where: { id: a.id }, data: a.data })
   }
   const allocations = await tx.paymentAllocation.findMany({ where: { orderId, payment: { status: { in: PAID_STATES } } }, select: { amount: true, refundedAmount: true, payment: { select: { amount: true, tipAmount: true } } } })
   const refundedAmount = allocations.reduce((n, a) => n + a.refundedAmount, 0)
