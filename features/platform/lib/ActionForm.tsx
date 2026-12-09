@@ -14,7 +14,9 @@ export function ActionForm({ op, vars, children, label, toVars, approval, after 
     try {
       let approvalToken:string|undefined
       if(approval){const a=await runOperation('approveWithPin',{...approval,pin:String(f.get('managerPin')||''),reason:String(f.get('reason')||'')});if(!a.success)throw new Error(a.error||'Approval failed.');approvalToken=a.data.approvalToken}
-      const r=await runOperation(op,{...vars,...toVars?.(f),...(approvalToken?{approvalToken}:{})})
+      const payload={...vars,...toVars?.(f)}
+      if(approvalToken){if(payload.input&&typeof payload.input==='object')payload.input={...payload.input,approvalToken};else payload.approvalToken=approvalToken}
+      const r=await runOperation(op,payload)
       if(!r.success)throw new Error(r.error||'Could not complete this action.')
       setInfo('Saved.');after?.(r.data);router.refresh()
     }catch(err){setError(err instanceof Error?err.message:'Could not complete this action.')}finally{setPending(false)}
