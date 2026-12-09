@@ -6,6 +6,8 @@ import { statelessSessions } from "@keystone-6/core/session";
 import { extendGraphqlSchema } from "./mutations";
 import { sendPasswordResetEmail } from "./lib/mail";
 import { withMcpBearerSessions } from "./mcp-oauth/session";
+import { OWNER_ROLE, ROLE_SESSION_FIELDS } from "./access";
+import { fileStorage } from "./lib/storage";
 
 const databaseURL = process.env.DATABASE_URL || "file:./keystone.db";
 
@@ -25,34 +27,14 @@ const sessionConfig = {
   secret: sessionSecret,
 };
 
-const {
-  S3_BUCKET_NAME: bucketName = "keystone-test",
-  S3_REGION: region = "ap-southeast-2",
-  S3_ACCESS_KEY_ID: accessKeyId = "keystone",
-  S3_SECRET_ACCESS_KEY: secretAccessKey = "keystone",
-  S3_ENDPOINT: endpoint = "https://sfo3.digitaloceanspaces.com",
-} = process.env;
-
 const { withAuth } = createAuth({
   listKey: "User",
   identityField: "email",
   secretField: "password",
   initFirstItem: {
     fields: ["name", "email", "password"],
-    itemData: {
-      role: {
-        create: {
-          name: "Admin",
-          canCreateTodos: true,
-          canManageAllTodos: true,
-          canSeeOtherPeople: true,
-          canEditOtherPeople: true,
-          canManagePeople: true,
-          canManageRoles: true,
-          canAccessDashboard: true,
-        },
-      },
-    },
+    // The first account on a deployment is the owner of the business.
+    itemData: { role: { create: { ...OWNER_ROLE } } },
   },
   passwordResetLink: {
     async sendToken(args) {
@@ -63,16 +45,10 @@ const { withAuth } = createAuth({
   sessionData: `
     name
     email
-    role {
-      id
-      name
-      canCreateTodos
-      canManageAllTodos
-      canSeeOtherPeople
-      canEditOtherPeople
-      canManagePeople
-      canManageRoles
-      canAccessDashboard
+    isActive
+    locations { id }
+    defaultLocation { id }
+    role {${ROLE_SESSION_FIELDS}
     }
   `,
 });
@@ -84,21 +60,9 @@ export default withAuth(
       url: databaseURL,
     },
     lists: models,
-    storage: {
-      my_images: {
-        kind: "s3",
-        type: "image",
-        bucketName,
-        region,
-        accessKeyId,
-        secretAccessKey,
-        endpoint,
-        signed: { expiry: 5000 },
-        forcePathStyle: true,
-      },
-    },
+    storage: { dc_files: fileStorage('file'), dc_images: fileStorage('image') },
     ui: {
-      isAccessAllowed: ({ session }) => session?.data.role?.canAccessDashboard ?? false,
+      isAccessAllowed: ({ session }) => Boolean(session?.data.isActive !== false && session?.data.role?.canAccessDashboard),
     },
     // MCP OAuth bearer tokens resolve to the approving user; everything else is unchanged.
     session: withMcpBearerSessions(statelessSessions(sessionConfig)),

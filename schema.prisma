@@ -12,30 +12,88 @@ generator client {
 }
 
 model User {
-  id                      String       @id @default(cuid())
-  name                    String       @default("")
-  email                   String       @unique @default("")
-  password                String
-  role                    Role?        @relation("User_role", fields: [roleId], references: [id])
-  roleId                  String?      @map("role")
-  passwordResetToken      String?
-  passwordResetIssuedAt   DateTime?
-  passwordResetRedeemedAt DateTime?
-  from_OAuthToken_user    OAuthToken[] @relation("OAuthToken_user")
+  id                                String            @id @default(cuid())
+  name                              String            @default("")
+  email                             String            @unique @default("")
+  password                          String
+  role                              Role?             @relation("User_role", fields: [roleId], references: [id])
+  roleId                            String?           @map("role")
+  phone                             String            @default("")
+  pin                               String            @default("")
+  locations                         Location[]        @relation("Location_staff")
+  defaultLocation                   Location?         @relation("User_defaultLocation", fields: [defaultLocationId], references: [id])
+  defaultLocationId                 String?           @map("defaultLocation")
+  customer                          Customer?         @relation("Customer_user")
+  accountContacts                   AccountContact[]  @relation("AccountContact_user")
+  isActive                          Boolean           @default(true)
+  passwordResetToken                String?
+  passwordResetIssuedAt             DateTime?
+  passwordResetRedeemedAt           DateTime?
+  from_OAuthToken_user              OAuthToken[]      @relation("OAuthToken_user")
+  from_Order_releasedBy             Order[]           @relation("Order_releasedBy")
+  from_Order_createdBy              Order[]           @relation("Order_createdBy")
+  from_Order_detailedBy             Order[]           @relation("Order_detailedBy")
+  from_Order_disposedBy             Order[]           @relation("Order_disposedBy")
+  from_OrderLine_overrideApprovedBy OrderLine[]       @relation("OrderLine_overrideApprovedBy")
+  from_Garment_lastScannedBy        Garment[]         @relation("Garment_lastScannedBy")
+  from_Garment_pressedBy            Garment[]         @relation("Garment_pressedBy")
+  from_GarmentEvent_actor           GarmentEvent[]    @relation("GarmentEvent_actor")
+  from_OrderEvent_actor             OrderEvent[]      @relation("OrderEvent_actor")
+  from_OrderAdjustment_approvedBy   OrderAdjustment[] @relation("OrderAdjustment_approvedBy")
+  from_OrderPhoto_takenBy           OrderPhoto[]      @relation("OrderPhoto_takenBy")
+  from_AlterationTask_assignedTo    AlterationTask[]  @relation("AlterationTask_assignedTo")
+  from_AlterationTask_doneBy        AlterationTask[]  @relation("AlterationTask_doneBy")
+  from_TransferBatch_driver         TransferBatch[]   @relation("TransferBatch_driver")
+  from_TransferBatch_createdBy      TransferBatch[]   @relation("TransferBatch_createdBy")
+  from_TransferBatch_receivedBy     TransferBatch[]   @relation("TransferBatch_receivedBy")
+  from_OutsourceJob_sentBy          OutsourceJob[]    @relation("OutsourceJob_sentBy")
+  from_OutsourceJob_receivedBy      OutsourceJob[]    @relation("OutsourceJob_receivedBy")
+  from_Route_defaultDriver          Route[]           @relation("Route_defaultDriver")
+  from_DeliveryStop_driver          DeliveryStop[]    @relation("DeliveryStop_driver")
+  from_StopEvent_actor              StopEvent[]       @relation("StopEvent_actor")
+  from_RouteRun_driver              RouteRun[]        @relation("RouteRun_driver")
+  from_Payment_takenBy              Payment[]         @relation("Payment_takenBy")
+  from_Refund_approvedBy            Refund[]          @relation("Refund_approvedBy")
+  from_Refund_requestedBy           Refund[]          @relation("Refund_requestedBy")
+  from_CreditEntry_actor            CreditEntry[]     @relation("CreditEntry_actor")
+  from_Invoice_createdBy            Invoice[]         @relation("Invoice_createdBy")
+  from_DayClose_closedBy            DayClose[]        @relation("DayClose_closedBy")
+  from_DayClose_reopenedBy          DayClose[]        @relation("DayClose_reopenedBy")
+  from_DrawerPayout_by              DrawerPayout[]    @relation("DrawerPayout_by")
+  from_OrderIssue_reportedBy        OrderIssue[]      @relation("OrderIssue_reportedBy")
+  from_OrderIssue_resolvedBy        OrderIssue[]      @relation("OrderIssue_resolvedBy")
+  from_Claim_handledBy              Claim[]           @relation("Claim_handledBy")
+  from_Claim_openedBy               Claim[]           @relation("Claim_openedBy")
+  from_ManagerApproval_requestedBy  ManagerApproval[] @relation("ManagerApproval_requestedBy")
+  from_ManagerApproval_approvedBy   ManagerApproval[] @relation("ManagerApproval_approvedBy")
+  from_AuditEvent_actor             AuditEvent[]      @relation("AuditEvent_actor")
 
   @@index([roleId])
+  @@index([defaultLocationId])
 }
 
 model Role {
   id                 String  @id @default(cuid())
   name               String  @default("")
-  canCreateTodos     Boolean @default(false)
-  canManageAllTodos  Boolean @default(false)
   canSeeOtherPeople  Boolean @default(false)
   canEditOtherPeople Boolean @default(false)
   canManagePeople    Boolean @default(false)
   canManageRoles     Boolean @default(false)
   canAccessDashboard Boolean @default(false)
+  canManageOrders    Boolean @default(false)
+  canTakePayments    Boolean @default(false)
+  canApproveMoney    Boolean @default(false)
+  canWorkPlant       Boolean @default(false)
+  canDrive           Boolean @default(false)
+  canManageDelivery  Boolean @default(false)
+  canManageCatalog   Boolean @default(false)
+  canManageCustomers Boolean @default(false)
+  canManageAccounts  Boolean @default(false)
+  canManageIssues    Boolean @default(false)
+  canCloseDay        Boolean @default(false)
+  canViewReports     Boolean @default(false)
+  canManageSettings  Boolean @default(false)
+  canManageUsers     Boolean @default(false)
   assignedTo         User[]  @relation("User_role")
 }
 
@@ -84,4 +142,1631 @@ model OAuthToken {
 
   @@index([clientId])
   @@index([userId])
+}
+
+model StoreSettings {
+  id                             Int      @id
+  name                           String   @default("")
+  tagline                        String   @default("")
+  logo_id                        String?
+  logo_filesize                  Int?
+  logo_width                     Int?
+  logo_height                    Int?
+  logo_extension                 String?
+  phone                          String   @default("")
+  email                          String   @default("")
+  website                        String   @default("")
+  currencyCode                   String   @default("USD")
+  locale                         String   @default("en-US")
+  timezone                       String   @default("America/New_York")
+  countryCode                    String   @default("US")
+  weightUnit                     String   @default("lb")
+  setupCompletedAt               String   @default("")
+  trackingLevel                  String   @default("order")
+  quickDropEnabled               Boolean  @default(true)
+  autoReadyWhenAssembled         Boolean  @default(true)
+  promptRackOnReady              Boolean  @default(true)
+  promptBagCountOnReady          Boolean  @default(true)
+  ticketStartNumber              Int      @default(10001)
+  tagLabelSize                   String   @default("40x60mm")
+  standardTurnaroundDays         Int      @default(3)
+  cutoffTime                     String   @default("10:00")
+  expressTurnaroundHours         Int      @default(24)
+  turnaroundSkipWeekdays         Json?    @default("[0]")
+  capacityExtraDays              Int      @default(0)
+  expressSurchargePct            Int      @default(50)
+  overrideLimitPct               Int      @default(20)
+  counterMinimumAmount           Int      @default(0)
+  deliveryMinimumAmount          Int      @default(3000)
+  lockerMinimumAmount            Int      @default(0)
+  expressMinimumAmount           Int      @default(0)
+  firstOrderDiscountPct          Int      @default(0)
+  requireApprovalOverEstimatePct Int      @default(0)
+  pricesIncludeTax               Boolean  @default(false)
+  taxDeliveryFee                 Boolean  @default(false)
+  taxExpressFee                  Boolean  @default(false)
+  cashRounding                   String   @default("none")
+  cashRoundingScope              String   @default("cash_only")
+  counterPaymentTiming           String   @default("at_pickup")
+  autoChargeOnReady              String   @default("delivery_only")
+  requireCardForPickup           Boolean  @default(true)
+  requirePaymentBeforeLockerCode Boolean  @default(true)
+  chargeRetryDays                Json?    @default("[1,4,9]")
+  tipsEnabled                    Boolean  @default(false)
+  tipPresetsPct                  Json?    @default("[10,15,20]")
+  acceptedTenders                Json?    @default("[\"cash\",\"check\",\"card_external\",\"bank_transfer\"]")
+  deliveryEnabled                Boolean  @default(false)
+  deliveryFeeAmount              Int      @default(0)
+  deliveryFeeFreeOverAmount      Int      @default(0)
+  excludeDeliveryFeeFromDiscount Boolean  @default(true)
+  nothingOutFeeAmount            Int      @default(0)
+  pickupLeadHours                Int      @default(12)
+  pickupDaysShown                Int      @default(14)
+  minHoursPickupToDelivery       Int      @default(48)
+  customerCancelCutoffHours      Int      @default(2)
+  customerRescheduleCutoffHours  Int      @default(2)
+  customerPicksDeliverySlot      Boolean  @default(true)
+  lockersEnabled                 Boolean  @default(false)
+  pickupReminderDays             Json?    @default("[3,10,30,60]")
+  unclaimedAfterDays             Int      @default(90)
+  unclaimedNoticeText            String   @default("Items not collected within 90 days of the ready date may be disposed of as the law allows.")
+  ticketFooterText               String   @default("")
+  termsText                      String   @default("")
+  claimPolicyText                String   @default("")
+  heroHeadline                   String   @default("")
+  heroSubhead                    String   @default("")
+  showPricesPublicly             Boolean  @default(true)
+  servicesBlurb                  String   @default("")
+  hours                          Json?    @default("{\"0\":null,\"1\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"2\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"3\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"4\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"5\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"6\":{\"open\":\"07:00\",\"close\":\"19:00\"}}")
+  createdAt                      DateTime @default(now())
+  updatedAt                      DateTime @default(now()) @updatedAt
+}
+
+model Location {
+  id                              String          @id @default(cuid())
+  name                            String          @default("")
+  code                            String          @unique @default("")
+  kind                            String          @default("store_and_plant")
+  address1                        String          @default("")
+  address2                        String          @default("")
+  city                            String          @default("")
+  region                          String          @default("")
+  postalCode                      String          @default("")
+  phone                           String          @default("")
+  hours                           Json?           @default("{\"0\":null,\"1\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"2\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"3\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"4\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"5\":{\"open\":\"07:00\",\"close\":\"19:00\"},\"6\":{\"open\":\"07:00\",\"close\":\"19:00\"}}")
+  taxRateBps                      Int             @default(0)
+  taxName                         String          @default("Sales tax")
+  processingLocation              Location?       @relation("Location_processingLocation", fields: [processingLocationId], references: [id])
+  processingLocationId            String?         @map("processingLocation")
+  servedLocations                 Location[]      @relation("Location_processingLocation")
+  assemblySlotCount               Int             @default(60)
+  assemblyPiecesPerSlot           Int             @default(5)
+  isActive                        Boolean         @default(true)
+  staff                           User[]          @relation("Location_staff")
+  rackLocations                   RackLocation[]  @relation("RackLocation_location")
+  assemblySlots                   AssemblySlot[]  @relation("AssemblySlot_location")
+  closedDates                     ClosedDate[]    @relation("ClosedDate_location")
+  createdAt                       DateTime        @default(now())
+  updatedAt                       DateTime        @default(now()) @updatedAt
+  from_User_defaultLocation       User[]          @relation("User_defaultLocation")
+  from_Customer_homeLocation      Customer[]      @relation("Customer_homeLocation")
+  from_Order_intakeLocation       Order[]         @relation("Order_intakeLocation")
+  from_Order_currentLocation      Order[]         @relation("Order_currentLocation")
+  from_Order_processingLocation   Order[]         @relation("Order_processingLocation")
+  from_Garment_location           Garment[]       @relation("Garment_location")
+  from_GarmentEvent_location      GarmentEvent[]  @relation("GarmentEvent_location")
+  from_TransferBatch_fromLocation TransferBatch[] @relation("TransferBatch_fromLocation")
+  from_TransferBatch_toLocation   TransferBatch[] @relation("TransferBatch_toLocation")
+  from_Route_location             Route[]         @relation("Route_location")
+  from_LockerSite_location        LockerSite[]    @relation("LockerSite_location")
+  from_Payment_location           Payment[]       @relation("Payment_location")
+  from_Refund_location            Refund[]        @relation("Refund_location")
+  from_DayClose_location          DayClose[]      @relation("DayClose_location")
+  from_DrawerPayout_location      DrawerPayout[]  @relation("DrawerPayout_location")
+
+  @@index([processingLocationId])
+}
+
+model ClosedDate {
+  id         String    @id @default(cuid())
+  date       DateTime  @postgresql.Date
+  location   Location? @relation("ClosedDate_location", fields: [locationId], references: [id])
+  locationId String?   @map("location")
+  note       String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@index([date])
+  @@index([locationId])
+}
+
+model RackLocation {
+  id         String   @id @default(cuid())
+  location   Location @relation("RackLocation_location", fields: [locationId], references: [id])
+  locationId String   @map("location")
+  label      String   @default("")
+  kind       String   @default("rack")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([locationId, label])
+  @@index([locationId])
+}
+
+model AssemblySlot {
+  id         String    @id @default(cuid())
+  location   Location  @relation("AssemblySlot_location", fields: [locationId], references: [id])
+  locationId String    @map("location")
+  number     Int
+  order      Order?    @relation("AssemblySlot_order", fields: [orderId], references: [id])
+  orderId    String?   @map("order")
+  pieceCount Int       @default(0)
+  status     String    @default("empty")
+  garments   Garment[] @relation("Garment_assemblySlot")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@unique([locationId, number])
+  @@index([locationId])
+  @@index([orderId])
+}
+
+model Counter {
+  id        String   @id @default(cuid())
+  name      String   @unique @default("")
+  value     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model ServiceSection {
+  id               String     @id @default(cuid())
+  name             String     @default("")
+  slug             String     @unique @default("")
+  kind             String     @default("dry_clean")
+  color            String     @default("")
+  sortOrder        Int        @default(0)
+  taxable          Boolean    @default(true)
+  isActive         Boolean    @default(true)
+  showOnStorefront Boolean    @default(true)
+  products         Product[]  @relation("Product_section")
+  upcharges        Upcharge[] @relation("ServiceSection_upcharges")
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @default(now()) @updatedAt
+}
+
+model Product {
+  id                        String           @id @default(cuid())
+  name                      String           @default("")
+  section                   ServiceSection   @relation("Product_section", fields: [sectionId], references: [id])
+  sectionId                 String           @map("section")
+  pricingKind               String           @default("piece")
+  piecesPerUnit             Int              @default(1)
+  minimumWeightGrams        Int              @default(0)
+  taxable                   String           @default("inherit")
+  requiresReleaseForm       ReleaseForm?     @relation("Product_requiresReleaseForm", fields: [requiresReleaseFormId], references: [id])
+  requiresReleaseFormId     String?          @map("requiresReleaseForm")
+  turnaroundDaysOverride    Int?
+  isOutsourcedByDefault     Boolean          @default(false)
+  defaultVendor             OutsourceVendor? @relation("Product_defaultVendor", fields: [defaultVendorId], references: [id])
+  defaultVendorId           String?          @map("defaultVendor")
+  lifeExpectancyYears       Int?
+  sortOrder                 Int              @default(0)
+  isActive                  Boolean          @default(true)
+  showOnStorefront          Boolean          @default(true)
+  icon                      String           @default("")
+  entries                   PriceListEntry[] @relation("PriceListEntry_product")
+  upcharges                 Upcharge[]       @relation("Product_upcharges")
+  createdAt                 DateTime         @default(now())
+  updatedAt                 DateTime         @default(now()) @updatedAt
+  from_OrderLine_product    OrderLine[]      @relation("OrderLine_product")
+  from_GarmentLabel_product GarmentLabel[]   @relation("GarmentLabel_product")
+
+  @@index([sectionId])
+  @@index([requiresReleaseFormId])
+  @@index([defaultVendorId])
+  @@index([sectionId, sortOrder])
+}
+
+model PriceList {
+  id                             String            @id @default(cuid())
+  name                           String            @default("")
+  isDefaultCounter               Boolean           @default(false)
+  isDefaultDelivery              Boolean           @default(false)
+  isActive                       Boolean           @default(true)
+  entries                        PriceListEntry[]  @relation("PriceListEntry_priceList")
+  createdAt                      DateTime          @default(now())
+  updatedAt                      DateTime          @default(now()) @updatedAt
+  from_Customer_priceList        Customer[]        @relation("Customer_priceList")
+  from_BusinessAccount_priceList BusinessAccount[] @relation("BusinessAccount_priceList")
+  from_Order_priceList           Order[]           @relation("Order_priceList")
+  from_Route_priceList           Route[]           @relation("Route_priceList")
+}
+
+model PriceListEntry {
+  id           String    @id @default(cuid())
+  priceList    PriceList @relation("PriceListEntry_priceList", fields: [priceListId], references: [id])
+  priceListId  String    @map("priceList")
+  product      Product   @relation("PriceListEntry_product", fields: [productId], references: [id])
+  productId    String    @map("product")
+  price        Int       @default(0)
+  expressPrice Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@unique([priceListId, productId])
+  @@index([priceListId])
+  @@index([productId])
+}
+
+model Upcharge {
+  id         String           @id @default(cuid())
+  name       String           @default("")
+  kind       String           @default("amount")
+  amount     Int              @default(0)
+  percentBps Int              @default(0)
+  sections   ServiceSection[] @relation("ServiceSection_upcharges")
+  products   Product[]        @relation("Product_upcharges")
+  taxable    Boolean          @default(true)
+  sortOrder  Int              @default(0)
+  isActive   Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @default(now()) @updatedAt
+}
+
+model ItemNoteOption {
+  id        String   @id @default(cuid())
+  group     String   @default("color")
+  label     String   @default("")
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model PreferenceOption {
+  id        String   @id @default(cuid())
+  group     String   @default("starch")
+  label     String   @default("")
+  isDefault Boolean  @default(false)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model ReleaseForm {
+  id                String    @id @default(cuid())
+  title             String    @default("")
+  text              String    @default("")
+  requiresSignature Boolean   @default(false)
+  products          Product[] @relation("Product_requiresReleaseForm")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+}
+
+model PromoCode {
+  id                    String    @id @default(cuid())
+  code                  String    @unique @default("")
+  kind                  String    @default("percent")
+  percentBps            Int       @default(0)
+  amount                Int       @default(0)
+  minimumSubtotalAmount Int       @default(0)
+  startsAt              DateTime?
+  endsAt                DateTime?
+  maxUses               Int?
+  usedCount             Int       @default(0)
+  firstOrderOnly        Boolean   @default(false)
+  oncePerCustomer       Boolean   @default(true)
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+  from_Order_promoCode  Order[]   @relation("Order_promoCode")
+}
+
+model Customer {
+  id                            String            @id @default(cuid())
+  firstName                     String            @default("")
+  lastName                      String            @default("")
+  phone                         String            @default("")
+  email                         String            @default("")
+  phoneLast4                    String            @default("")
+  user                          User?             @relation("Customer_user", fields: [userId], references: [id])
+  userId                        String?           @unique @map("user")
+  homeLocation                  Location?         @relation("Customer_homeLocation", fields: [homeLocationId], references: [id])
+  homeLocationId                String?           @map("homeLocation")
+  priceList                     PriceList?        @relation("Customer_priceList", fields: [priceListId], references: [id])
+  priceListId                   String?           @map("priceList")
+  standingDiscountBps           Int               @default(0)
+  taxExempt                     Boolean           @default(false)
+  taxExemptNote                 String            @default("")
+  preferences                   Json?             @default("{}")
+  notes                         String            @default("")
+  alertNote                     String            @default("")
+  businessAccount               BusinessAccount?  @relation("Customer_businessAccount", fields: [businessAccountId], references: [id])
+  businessAccountId             String?           @map("businessAccount")
+  route                         Route?            @relation("Customer_route", fields: [routeId], references: [id])
+  routeId                       String?           @map("route")
+  addresses                     CustomerAddress[] @relation("CustomerAddress_customer")
+  smsOptIn                      Boolean           @default(true)
+  emailOptIn                    Boolean           @default(true)
+  marketingOptIn                Boolean           @default(false)
+  creditBalanceAmount           Int               @default(0)
+  orderCount                    Int               @default(0)
+  lifetimeSpendAmount           Int               @default(0)
+  lastOrderAt                   DateTime?
+  stripeCustomerId              String            @default("")
+  publicToken                   String?           @unique
+  mergedInto                    Customer?         @relation("Customer_mergedInto", fields: [mergedIntoId], references: [id])
+  mergedIntoId                  String?           @map("mergedInto")
+  isActive                      Boolean           @default(true)
+  orders                        Order[]           @relation("Order_customer")
+  savedCards                    SavedCard[]       @relation("SavedCard_customer")
+  creditEntries                 CreditEntry[]     @relation("CreditEntry_customer")
+  recurringPickups              RecurringPickup[] @relation("RecurringPickup_customer")
+  createdAt                     DateTime          @default(now())
+  updatedAt                     DateTime          @default(now()) @updatedAt
+  from_Customer_mergedInto      Customer[]        @relation("Customer_mergedInto")
+  from_GarmentLabel_customer    GarmentLabel[]    @relation("GarmentLabel_customer")
+  from_DeliveryStop_customer    DeliveryStop[]    @relation("DeliveryStop_customer")
+  from_Payment_customer         Payment[]         @relation("Payment_customer")
+  from_Claim_customer           Claim[]           @relation("Claim_customer")
+  from_NotificationLog_customer NotificationLog[] @relation("NotificationLog_customer")
+
+  @@index([phone])
+  @@index([email])
+  @@index([phoneLast4])
+  @@index([homeLocationId])
+  @@index([priceListId])
+  @@index([businessAccountId])
+  @@index([routeId])
+  @@index([mergedIntoId])
+}
+
+model CustomerAddress {
+  id                           String            @id @default(cuid())
+  customer                     Customer          @relation("CustomerAddress_customer", fields: [customerId], references: [id])
+  customerId                   String            @map("customer")
+  label                        String            @default("")
+  address1                     String            @default("")
+  address2                     String            @default("")
+  city                         String            @default("")
+  region                       String            @default("")
+  postalCode                   String            @default("")
+  instructions                 String            @default("")
+  leaveAtDoorOk                Boolean           @default(false)
+  isDefault                    Boolean           @default(false)
+  createdAt                    DateTime          @default(now())
+  updatedAt                    DateTime          @default(now()) @updatedAt
+  from_RecurringPickup_address RecurringPickup[] @relation("RecurringPickup_address")
+
+  @@index([customerId])
+  @@index([postalCode])
+}
+
+model BusinessAccount {
+  id                           String           @id @default(cuid())
+  name                         String           @default("")
+  accountNumber                String?          @unique
+  kind                         String           @default("other")
+  billingEmail                 String           @default("")
+  billingAddress1              String           @default("")
+  billingAddress2              String           @default("")
+  billingCity                  String           @default("")
+  billingRegion                String           @default("")
+  billingPostalCode            String           @default("")
+  priceList                    PriceList?       @relation("BusinessAccount_priceList", fields: [priceListId], references: [id])
+  priceListId                  String?          @map("priceList")
+  discountBps                  Int              @default(0)
+  taxExempt                    Boolean          @default(false)
+  taxExemptNote                String           @default("")
+  billingCycle                 String           @default("monthly")
+  termsDays                    Int              @default(15)
+  invoiceDateBasis             String           @default("ready")
+  creditLimitAmount            Int              @default(0)
+  autoChargeCard               Boolean          @default(false)
+  requireReference             Boolean          @default(false)
+  referenceLabel               String           @default("Room")
+  status                       String           @default("active")
+  balanceAmount                Int              @default(0)
+  lastStatementThrough         DateTime?
+  stripeCustomerId             String           @default("")
+  customers                    Customer[]       @relation("Customer_businessAccount")
+  contacts                     AccountContact[] @relation("AccountContact_account")
+  invoices                     Invoice[]        @relation("Invoice_businessAccount")
+  orders                       Order[]          @relation("Order_businessAccount")
+  savedCards                   SavedCard[]      @relation("SavedCard_businessAccount")
+  notes                        String           @default("")
+  createdAt                    DateTime         @default(now())
+  updatedAt                    DateTime         @default(now()) @updatedAt
+  from_Payment_businessAccount Payment[]        @relation("Payment_businessAccount")
+
+  @@index([priceListId])
+}
+
+model AccountContact {
+  id              String          @id @default(cuid())
+  account         BusinessAccount @relation("AccountContact_account", fields: [accountId], references: [id])
+  accountId       String          @map("account")
+  user            User?           @relation("AccountContact_user", fields: [userId], references: [id])
+  userId          String?         @map("user")
+  name            String          @default("")
+  email           String          @default("")
+  phone           String          @default("")
+  canPlaceOrders  Boolean         @default(true)
+  canViewInvoices Boolean         @default(true)
+  canPay          Boolean         @default(false)
+  publicToken     String?         @unique
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @default(now()) @updatedAt
+
+  @@index([accountId])
+  @@index([userId])
+  @@index([email])
+}
+
+model SavedCard {
+  id                      String           @id @default(cuid())
+  customer                Customer?        @relation("SavedCard_customer", fields: [customerId], references: [id])
+  customerId              String?          @map("customer")
+  businessAccount         BusinessAccount? @relation("SavedCard_businessAccount", fields: [businessAccountId], references: [id])
+  businessAccountId       String?          @map("businessAccount")
+  provider                String           @default("stripe")
+  providerCustomerId      String           @default("")
+  providerPaymentMethodId String           @default("")
+  brand                   String           @default("")
+  last4                   String           @default("")
+  expMonth                Int?
+  expYear                 Int?
+  isDefault               Boolean          @default(false)
+  consentAt               DateTime?
+  consentText             String           @default("")
+  status                  String           @default("active")
+  payments                Payment[]        @relation("Payment_savedCard")
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @default(now()) @updatedAt
+
+  @@index([customerId])
+  @@index([businessAccountId])
+  @@index([providerPaymentMethodId])
+}
+
+model Order {
+  id                          String              @id @default(cuid())
+  ticketNumber                String              @unique @default("")
+  kind                        String              @default("standard")
+  channel                     String              @default("counter")
+  status                      String              @default("received")
+  paymentStatus               String              @default("unpaid")
+  customer                    Customer            @relation("Order_customer", fields: [customerId], references: [id])
+  customerId                  String              @map("customer")
+  businessAccount             BusinessAccount?    @relation("Order_businessAccount", fields: [businessAccountId], references: [id])
+  businessAccountId           String?             @map("businessAccount")
+  accountReference            String              @default("")
+  intakeLocation              Location?           @relation("Order_intakeLocation", fields: [intakeLocationId], references: [id])
+  intakeLocationId            String?             @map("intakeLocation")
+  currentLocation             Location?           @relation("Order_currentLocation", fields: [currentLocationId], references: [id])
+  currentLocationId           String?             @map("currentLocation")
+  processingLocation          Location?           @relation("Order_processingLocation", fields: [processingLocationId], references: [id])
+  processingLocationId        String?             @map("processingLocation")
+  priceList                   PriceList?          @relation("Order_priceList", fields: [priceListId], references: [id])
+  priceListId                 String?             @map("priceList")
+  priceListName               String              @default("")
+  isQuickDrop                 Boolean             @default(false)
+  needsDetail                 Boolean             @default(false)
+  isExpress                   Boolean             @default(false)
+  onHold                      Boolean             @default(false)
+  holdReason                  String              @default("")
+  hasOpenIssue                Boolean             @default(false)
+  releasedShort               Boolean             @default(false)
+  bagsIn                      Int                 @default(0)
+  pieceCount                  Int                 @default(0)
+  bagsOut                     Int                 @default(0)
+  hangingCount                Int                 @default(0)
+  rackLabel                   String              @default("")
+  promisedAt                  DateTime?
+  plantDueAt                  DateTime?
+  receivedAt                  DateTime?
+  detailedAt                  DateTime?
+  readyAt                     DateTime?
+  completedAt                 DateTime?
+  cancelledAt                 DateTime?
+  estimateAmount              Int                 @default(0)
+  subtotalAmount              Int                 @default(0)
+  discountAmount              Int                 @default(0)
+  feesAmount                  Int                 @default(0)
+  taxAmount                   Int                 @default(0)
+  tipAmount                   Int                 @default(0)
+  totalAmount                 Int                 @default(0)
+  paidAmount                  Int                 @default(0)
+  refundedAmount              Int                 @default(0)
+  balanceAmount               Int                 @default(0)
+  taxRateBps                  Int                 @default(0)
+  taxName                     String              @default("")
+  pricesIncludeTax            Boolean             @default(false)
+  taxExempt                   Boolean             @default(false)
+  currencyCode                String              @default("USD")
+  promoCode                   PromoCode?          @relation("Order_promoCode", fields: [promoCodeId], references: [id])
+  promoCodeId                 String?             @map("promoCode")
+  promoCodeText               String              @default("")
+  customerNote                String              @default("")
+  staffNote                   String              @default("")
+  servicesRequested           Json?               @default("[]")
+  preferencesSnapshot         Json?               @default("{}")
+  redoOf                      Order?              @relation("Order_redoOf", fields: [redoOfId], references: [id])
+  redoOfId                    String?             @map("redoOf")
+  redoOrders                  Order[]             @relation("Order_redoOf")
+  invoice                     Invoice?            @relation("Order_invoice", fields: [invoiceId], references: [id])
+  invoiceId                   String?             @map("invoice")
+  postedToAccountAt           DateTime?
+  lockerSite                  LockerSite?         @relation("Order_lockerSite", fields: [lockerSiteId], references: [id])
+  lockerSiteId                String?             @map("lockerSite")
+  lockerNumberIn              String              @default("")
+  lockerNumberOut             String              @default("")
+  lockerCodeOut               String              @default("")
+  releasedBy                  User?               @relation("Order_releasedBy", fields: [releasedById], references: [id])
+  releasedById                String?             @map("releasedBy")
+  createdBy                   User?               @relation("Order_createdBy", fields: [createdById], references: [id])
+  createdById                 String?             @map("createdBy")
+  detailedBy                  User?               @relation("Order_detailedBy", fields: [detailedById], references: [id])
+  detailedById                String?             @map("detailedBy")
+  releaseOverrideReason       String              @default("")
+  pickupRemindersSent         Int                 @default(0)
+  noticeSentAt                DateTime?
+  disposition                 String              @default("none")
+  disposedAt                  DateTime?
+  disposedBy                  User?               @relation("Order_disposedBy", fields: [disposedById], references: [id])
+  disposedById                String?             @map("disposedBy")
+  chargeAttempts              Int                 @default(0)
+  nextChargeAt                DateTime?
+  idempotencyKey              String?             @unique
+  lines                       OrderLine[]         @relation("OrderLine_order")
+  garments                    Garment[]           @relation("Garment_order")
+  adjustments                 OrderAdjustment[]   @relation("OrderAdjustment_order")
+  events                      OrderEvent[]        @relation("OrderEvent_order")
+  stops                       DeliveryStop[]      @relation("DeliveryStop_order")
+  issues                      OrderIssue[]        @relation("OrderIssue_order")
+  allocations                 PaymentAllocation[] @relation("PaymentAllocation_order")
+  photos                      OrderPhoto[]        @relation("OrderPhoto_order")
+  alterationTasks             AlterationTask[]    @relation("AlterationTask_order")
+  assemblySlots               AssemblySlot[]      @relation("AssemblySlot_order")
+  transfers                   TransferBatch[]     @relation("Order_transfers")
+  claims                      Claim[]             @relation("Claim_order")
+  publicToken                 String?             @unique
+  createdAt                   DateTime            @default(now())
+  updatedAt                   DateTime            @default(now()) @updatedAt
+  from_GarmentEvent_order     GarmentEvent[]      @relation("GarmentEvent_order")
+  from_GarmentLabel_lastOrder GarmentLabel[]      @relation("GarmentLabel_lastOrder")
+  from_CreditEntry_order      CreditEntry[]       @relation("CreditEntry_order")
+  from_OrderIssue_redoOrder   OrderIssue[]        @relation("OrderIssue_redoOrder")
+  from_NotificationLog_order  NotificationLog[]   @relation("NotificationLog_order")
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([customerId])
+  @@index([businessAccountId])
+  @@index([intakeLocationId])
+  @@index([currentLocationId])
+  @@index([processingLocationId])
+  @@index([priceListId])
+  @@index([rackLabel])
+  @@index([promisedAt])
+  @@index([readyAt])
+  @@index([promoCodeId])
+  @@index([redoOfId])
+  @@index([invoiceId])
+  @@index([lockerSiteId])
+  @@index([releasedById])
+  @@index([createdById])
+  @@index([detailedById])
+  @@index([disposedById])
+  @@index([status, promisedAt])
+  @@index([customerId, createdAt])
+  @@index([currentLocationId, status])
+  @@index([businessAccountId, invoiceId])
+  @@index([paymentStatus, status])
+}
+
+model OrderLine {
+  id                   String           @id @default(cuid())
+  order                Order            @relation("OrderLine_order", fields: [orderId], references: [id])
+  orderId              String           @map("order")
+  product              Product?         @relation("OrderLine_product", fields: [productId], references: [id])
+  productId            String?          @map("product")
+  kind                 String           @default("piece")
+  name                 String           @default("")
+  sectionKind          String           @default("")
+  quantity             Int              @default(1)
+  piecesPerUnit        Int              @default(1)
+  weightGrams          Int              @default(0)
+  reweighGrams         Int?
+  unitPrice            Int              @default(0)
+  listUnitPrice        Int              @default(0)
+  baseAmount           Int              @default(0)
+  upcharges            Json?            @default("[]")
+  upchargeAmount       Int              @default(0)
+  discountAmount       Int              @default(0)
+  orderDiscountAmount  Int              @default(0)
+  overrideReason       String           @default("")
+  overrideApprovedBy   User?            @relation("OrderLine_overrideApprovedBy", fields: [overrideApprovedById], references: [id])
+  overrideApprovedById String?          @map("overrideApprovedBy")
+  taxable              Boolean          @default(true)
+  taxAmount            Int              @default(0)
+  totalAmount          Int              @default(0)
+  notes                String           @default("")
+  itemNotes            Json?            @default("[]")
+  releaseFormText      String           @default("")
+  releaseAcceptedAt    DateTime?
+  releaseAcceptedBy    String           @default("")
+  dueAt                DateTime?
+  status               String           @default("active")
+  sortOrder            Int              @default(0)
+  garments             Garment[]        @relation("Garment_line")
+  alterationTasks      AlterationTask[] @relation("AlterationTask_line")
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([overrideApprovedById])
+  @@index([orderId, sortOrder])
+}
+
+model Garment {
+  id              String         @id @default(cuid())
+  code            String         @unique @default("")
+  labelCode       String         @default("")
+  order           Order          @relation("Garment_order", fields: [orderId], references: [id])
+  orderId         String         @map("order")
+  line            OrderLine      @relation("Garment_line", fields: [lineId], references: [id])
+  lineId          String         @map("line")
+  kind            String         @default("piece")
+  pieceIndex      Int            @default(1)
+  stage           String         @default("tagged")
+  stageBeforeSide String         @default("")
+  location        Location?      @relation("Garment_location", fields: [locationId], references: [id])
+  locationId      String?        @map("location")
+  assemblySlot    AssemblySlot?  @relation("Garment_assemblySlot", fields: [assemblySlotId], references: [id])
+  assemblySlotId  String?        @map("assemblySlot")
+  description     String         @default("")
+  color           String         @default("")
+  brand           String         @default("")
+  material        String         @default("")
+  pattern         String         @default("")
+  conditionNotes  Json?          @default("[]")
+  conditionText   String         @default("")
+  photos          OrderPhoto[]   @relation("OrderPhoto_garment")
+  redoCount       Int            @default(0)
+  lastRedoReason  String         @default("")
+  redoOfGarment   Garment?       @relation("Garment_redoOfGarment", fields: [redoOfGarmentId], references: [id])
+  redoOfGarmentId String?        @map("redoOfGarment")
+  redoGarments    Garment[]      @relation("Garment_redoOfGarment")
+  outsourceJob    OutsourceJob?  @relation("Garment_outsourceJob", fields: [outsourceJobId], references: [id])
+  outsourceJobId  String?        @map("outsourceJob")
+  lastScannedAt   DateTime?
+  lastScannedBy   User?          @relation("Garment_lastScannedBy", fields: [lastScannedById], references: [id])
+  lastScannedById String?        @map("lastScannedBy")
+  pressedBy       User?          @relation("Garment_pressedBy", fields: [pressedById], references: [id])
+  pressedById     String?        @map("pressedBy")
+  pressedAt       DateTime?
+  claimStatus     String         @default("none")
+  events          GarmentEvent[] @relation("GarmentEvent_garment")
+  issues          OrderIssue[]   @relation("Garment_issues")
+  claimLines      ClaimLine[]    @relation("ClaimLine_garment")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @default(now()) @updatedAt
+
+  @@index([labelCode])
+  @@index([orderId])
+  @@index([lineId])
+  @@index([stage])
+  @@index([locationId])
+  @@index([assemblySlotId])
+  @@index([redoOfGarmentId])
+  @@index([outsourceJobId])
+  @@index([lastScannedById])
+  @@index([pressedById])
+  @@index([stage, locationId])
+  @@index([pressedById, pressedAt])
+}
+
+model GarmentEvent {
+  id         String    @id @default(cuid())
+  garment    Garment   @relation("GarmentEvent_garment", fields: [garmentId], references: [id])
+  garmentId  String    @map("garment")
+  order      Order     @relation("GarmentEvent_order", fields: [orderId], references: [id])
+  orderId    String    @map("order")
+  fromStage  String    @default("")
+  toStage    String    @default("")
+  mode       String    @default("move")
+  location   Location? @relation("GarmentEvent_location", fields: [locationId], references: [id])
+  locationId String?   @map("location")
+  actor      User?     @relation("GarmentEvent_actor", fields: [actorId], references: [id])
+  actorId    String?   @map("actor")
+  reason     String    @default("")
+  at         DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@index([garmentId])
+  @@index([orderId])
+  @@index([locationId])
+  @@index([actorId])
+  @@index([garmentId, at])
+  @@index([actorId, at])
+}
+
+model OrderEvent {
+  id         String   @id @default(cuid())
+  order      Order    @relation("OrderEvent_order", fields: [orderId], references: [id])
+  orderId    String   @map("order")
+  kind       String   @default("status")
+  fromStatus String   @default("")
+  toStatus   String   @default("")
+  summary    String   @default("")
+  data       Json?    @default("{}")
+  actor      User?    @relation("OrderEvent_actor", fields: [actorId], references: [id])
+  actorId    String?  @map("actor")
+  actorKind  String   @default("staff")
+  at         DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([actorId])
+  @@index([orderId, at])
+}
+
+model OrderAdjustment {
+  id           String   @id @default(cuid())
+  order        Order    @relation("OrderAdjustment_order", fields: [orderId], references: [id])
+  orderId      String   @map("order")
+  kind         String   @default("manual_discount")
+  label        String   @default("")
+  amount       Int      @default(0)
+  taxable      Boolean  @default(false)
+  taxAmount    Int      @default(0)
+  percentBps   Int      @default(0)
+  isManual     Boolean  @default(false)
+  approvedBy   User?    @relation("OrderAdjustment_approvedBy", fields: [approvedById], references: [id])
+  approvedById String?  @map("approvedBy")
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([approvedById])
+}
+
+model OrderPhoto {
+  id             String        @id @default(cuid())
+  order          Order         @relation("OrderPhoto_order", fields: [orderId], references: [id])
+  orderId        String        @map("order")
+  garment        Garment?      @relation("OrderPhoto_garment", fields: [garmentId], references: [id])
+  garmentId      String?       @map("garment")
+  stop           DeliveryStop? @relation("OrderPhoto_stop", fields: [stopId], references: [id])
+  stopId         String?       @map("stop")
+  claim          Claim?        @relation("OrderPhoto_claim", fields: [claimId], references: [id])
+  claimId        String?       @map("claim")
+  issue          OrderIssue?   @relation("OrderPhoto_issue", fields: [issueId], references: [id])
+  issueId        String?       @map("issue")
+  kind           String        @default("intake")
+  image_filesize Int?
+  image_filename String?
+  contentType    String        @default("")
+  takenBy        User?         @relation("OrderPhoto_takenBy", fields: [takenById], references: [id])
+  takenById      String?       @map("takenBy")
+  byCustomer     Boolean       @default(false)
+  at             DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([garmentId])
+  @@index([stopId])
+  @@index([claimId])
+  @@index([issueId])
+  @@index([takenById])
+}
+
+model AlterationTask {
+  id           String           @id @default(cuid())
+  line         OrderLine        @relation("AlterationTask_line", fields: [lineId], references: [id])
+  lineId       String           @map("line")
+  order        Order            @relation("AlterationTask_order", fields: [orderId], references: [id])
+  orderId      String           @map("order")
+  name         String           @default("")
+  detail       String           @default("")
+  priceAmount  Int              @default(0)
+  assignedTo   User?            @relation("AlterationTask_assignedTo", fields: [assignedToId], references: [id])
+  assignedToId String?          @map("assignedTo")
+  vendor       OutsourceVendor? @relation("AlterationTask_vendor", fields: [vendorId], references: [id])
+  vendorId     String?          @map("vendor")
+  status       String           @default("todo")
+  dueAt        DateTime?
+  doneAt       DateTime?
+  doneBy       User?            @relation("AlterationTask_doneBy", fields: [doneById], references: [id])
+  doneById     String?          @map("doneBy")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @default(now()) @updatedAt
+
+  @@index([lineId])
+  @@index([orderId])
+  @@index([assignedToId])
+  @@index([vendorId])
+  @@index([status])
+  @@index([dueAt])
+  @@index([doneById])
+}
+
+model TransferBatch {
+  id              String    @id @default(cuid())
+  number          String    @unique @default("")
+  fromLocation    Location  @relation("TransferBatch_fromLocation", fields: [fromLocationId], references: [id])
+  fromLocationId  String    @map("fromLocation")
+  toLocation      Location  @relation("TransferBatch_toLocation", fields: [toLocationId], references: [id])
+  toLocationId    String    @map("toLocation")
+  direction       String    @default("to_plant")
+  status          String    @default("open")
+  orders          Order[]   @relation("Order_transfers")
+  bagCountOut     Int       @default(0)
+  pieceCountOut   Int       @default(0)
+  bagCountIn      Int       @default(0)
+  pieceCountIn    Int       @default(0)
+  discrepancyNote String    @default("")
+  discrepancies   Json?     @default("[]")
+  driver          User?     @relation("TransferBatch_driver", fields: [driverId], references: [id])
+  driverId        String?   @map("driver")
+  createdBy       User?     @relation("TransferBatch_createdBy", fields: [createdById], references: [id])
+  createdById     String?   @map("createdBy")
+  departedAt      DateTime?
+  receivedAt      DateTime?
+  receivedBy      User?     @relation("TransferBatch_receivedBy", fields: [receivedById], references: [id])
+  receivedById    String?   @map("receivedBy")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  @@index([fromLocationId])
+  @@index([toLocationId])
+  @@index([status])
+  @@index([driverId])
+  @@index([createdById])
+  @@index([receivedById])
+}
+
+model OutsourceVendor {
+  id              String           @id @default(cuid())
+  name            String           @default("")
+  phone           String           @default("")
+  email           String           @default("")
+  services        String           @default("")
+  typicalDays     Int              @default(7)
+  isActive        Boolean          @default(true)
+  products        Product[]        @relation("Product_defaultVendor")
+  jobs            OutsourceJob[]   @relation("OutsourceJob_vendor")
+  alterationTasks AlterationTask[] @relation("AlterationTask_vendor")
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @default(now()) @updatedAt
+}
+
+model OutsourceJob {
+  id              String          @id @default(cuid())
+  vendor          OutsourceVendor @relation("OutsourceJob_vendor", fields: [vendorId], references: [id])
+  vendorId        String          @map("vendor")
+  garments        Garment[]       @relation("Garment_outsourceJob")
+  sentAt          DateTime?
+  dueBackAt       DateTime?
+  returnedAt      DateTime?
+  costAmount      Int             @default(0)
+  vendorReference String          @default("")
+  status          String          @default("out")
+  note            String          @default("")
+  sentBy          User?           @relation("OutsourceJob_sentBy", fields: [sentById], references: [id])
+  sentById        String?         @map("sentBy")
+  receivedBy      User?           @relation("OutsourceJob_receivedBy", fields: [receivedById], references: [id])
+  receivedById    String?         @map("receivedBy")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @default(now()) @updatedAt
+
+  @@index([vendorId])
+  @@index([dueBackAt])
+  @@index([status])
+  @@index([sentById])
+  @@index([receivedById])
+}
+
+model GarmentLabel {
+  id          String    @id @default(cuid())
+  code        String    @unique @default("")
+  customer    Customer? @relation("GarmentLabel_customer", fields: [customerId], references: [id])
+  customerId  String?   @map("customer")
+  product     Product?  @relation("GarmentLabel_product", fields: [productId], references: [id])
+  productId   String?   @map("product")
+  brand       String    @default("")
+  color       String    @default("")
+  upcharges   Json?     @default("[]")
+  lastOrder   Order?    @relation("GarmentLabel_lastOrder", fields: [lastOrderId], references: [id])
+  lastOrderId String?   @map("lastOrder")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([customerId])
+  @@index([productId])
+  @@index([lastOrderId])
+}
+
+model Route {
+  id                         String            @id @default(cuid())
+  name                       String            @default("")
+  isActive                   Boolean           @default(true)
+  postalCodes                Json?             @default("[]")
+  priceList                  PriceList?        @relation("Route_priceList", fields: [priceListId], references: [id])
+  priceListId                String?           @map("priceList")
+  deliveryFeeAmount          Int?
+  minimumAmount              Int?
+  defaultDriver              User?             @relation("Route_defaultDriver", fields: [defaultDriverId], references: [id])
+  defaultDriverId            String?           @map("defaultDriver")
+  location                   Location?         @relation("Route_location", fields: [locationId], references: [id])
+  locationId                 String?           @map("location")
+  slots                      RouteSlot[]       @relation("RouteSlot_route")
+  customers                  Customer[]        @relation("Customer_route")
+  lockerSites                LockerSite[]      @relation("LockerSite_route")
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @default(now()) @updatedAt
+  from_DeliveryStop_route    DeliveryStop[]    @relation("DeliveryStop_route")
+  from_RouteRun_route        RouteRun[]        @relation("RouteRun_route")
+  from_RecurringPickup_route RecurringPickup[] @relation("RecurringPickup_route")
+
+  @@index([priceListId])
+  @@index([defaultDriverId])
+  @@index([locationId])
+}
+
+model RouteSlot {
+  id                                    String            @id @default(cuid())
+  route                                 Route             @relation("RouteSlot_route", fields: [routeId], references: [id])
+  routeId                               String            @map("route")
+  weekday                               Int
+  startTime                             String            @default("")
+  endTime                               String            @default("")
+  maxBookings                           Int               @default(10)
+  availableFor                          String            @default("both")
+  isActive                              Boolean           @default(true)
+  createdAt                             DateTime          @default(now())
+  updatedAt                             DateTime          @default(now()) @updatedAt
+  from_DeliveryStop_slot                DeliveryStop[]    @relation("DeliveryStop_slot")
+  from_RecurringPickup_slot             RecurringPickup[] @relation("RecurringPickup_slot")
+  from_RecurringPickup_autoDeliverySlot RecurringPickup[] @relation("RecurringPickup_autoDeliverySlot")
+
+  @@index([routeId])
+  @@index([routeId, weekday])
+}
+
+model DeliveryStop {
+  id                        String            @id @default(cuid())
+  kind                      String            @default("pickup")
+  source                    String            @default("address")
+  order                     Order             @relation("DeliveryStop_order", fields: [orderId], references: [id])
+  orderId                   String            @map("order")
+  customer                  Customer?         @relation("DeliveryStop_customer", fields: [customerId], references: [id])
+  customerId                String?           @map("customer")
+  route                     Route?            @relation("DeliveryStop_route", fields: [routeId], references: [id])
+  routeId                   String?           @map("route")
+  slot                      RouteSlot?        @relation("DeliveryStop_slot", fields: [slotId], references: [id])
+  slotId                    String?           @map("slot")
+  date                      DateTime          @postgresql.Date
+  windowStart               String            @default("")
+  windowEnd                 String            @default("")
+  contactName               String            @default("")
+  contactPhone              String            @default("")
+  address1                  String            @default("")
+  address2                  String            @default("")
+  city                      String            @default("")
+  region                    String            @default("")
+  postalCode                String            @default("")
+  instructions              String            @default("")
+  leaveAtDoorOk             Boolean           @default(false)
+  lockerSite                LockerSite?       @relation("DeliveryStop_lockerSite", fields: [lockerSiteId], references: [id])
+  lockerSiteId              String?           @map("lockerSite")
+  lockerNumber              String            @default("")
+  status                    String            @default("scheduled")
+  run                       RouteRun?         @relation("DeliveryStop_run", fields: [runId], references: [id])
+  runId                     String?           @map("run")
+  sequence                  Int               @default(0)
+  driver                    User?             @relation("DeliveryStop_driver", fields: [driverId], references: [id])
+  driverId                  String?           @map("driver")
+  bagCount                  Int               @default(0)
+  pieceCount                Int               @default(0)
+  proofNote                 String            @default("")
+  leftAt                    String            @default("none")
+  failReason                String            @default("none")
+  failNote                  String            @default("")
+  rescheduledFrom           DeliveryStop?     @relation("DeliveryStop_rescheduledFrom", fields: [rescheduledFromId], references: [id])
+  rescheduledFromId         String?           @map("rescheduledFrom")
+  rescheduledTo             DeliveryStop[]    @relation("DeliveryStop_rescheduledFrom")
+  recurring                 RecurringPickup?  @relation("DeliveryStop_recurring", fields: [recurringId], references: [id])
+  recurringId               String?           @map("recurring")
+  arrivedAt                 DateTime?
+  completedAt               DateTime?
+  photos                    OrderPhoto[]      @relation("OrderPhoto_stop")
+  events                    StopEvent[]       @relation("StopEvent_stop")
+  createdAt                 DateTime          @default(now())
+  updatedAt                 DateTime          @default(now()) @updatedAt
+  from_NotificationLog_stop NotificationLog[] @relation("NotificationLog_stop")
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([routeId])
+  @@index([slotId])
+  @@index([lockerSiteId])
+  @@index([status])
+  @@index([runId])
+  @@index([driverId])
+  @@index([rescheduledFromId])
+  @@index([recurringId])
+  @@index([date, routeId, status])
+  @@index([runId, sequence])
+  @@index([slotId, date])
+}
+
+model StopEvent {
+  id         String       @id @default(cuid())
+  stop       DeliveryStop @relation("StopEvent_stop", fields: [stopId], references: [id])
+  stopId     String       @map("stop")
+  fromStatus String       @default("")
+  toStatus   String       @default("")
+  actor      User?        @relation("StopEvent_actor", fields: [actorId], references: [id])
+  actorId    String?      @map("actor")
+  actorKind  String       @default("staff")
+  note       String       @default("")
+  at         DateTime     @default(now())
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @default(now()) @updatedAt
+
+  @@index([stopId])
+  @@index([actorId])
+  @@index([stopId, at])
+}
+
+model RouteRun {
+  id         String         @id @default(cuid())
+  route      Route          @relation("RouteRun_route", fields: [routeId], references: [id])
+  routeId    String         @map("route")
+  date       DateTime       @postgresql.Date
+  driver     User           @relation("RouteRun_driver", fields: [driverId], references: [id])
+  driverId   String         @map("driver")
+  status     String         @default("planned")
+  startedAt  DateTime?
+  finishedAt DateTime?
+  stops      DeliveryStop[] @relation("DeliveryStop_run")
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @default(now()) @updatedAt
+
+  @@unique([routeId, date, driverId])
+  @@index([routeId])
+  @@index([date])
+  @@index([driverId])
+}
+
+model RecurringPickup {
+  id                 String           @id @default(cuid())
+  customer           Customer         @relation("RecurringPickup_customer", fields: [customerId], references: [id])
+  customerId         String           @map("customer")
+  address            CustomerAddress? @relation("RecurringPickup_address", fields: [addressId], references: [id])
+  addressId          String?          @map("address")
+  route              Route?           @relation("RecurringPickup_route", fields: [routeId], references: [id])
+  routeId            String?          @map("route")
+  slot               RouteSlot?       @relation("RecurringPickup_slot", fields: [slotId], references: [id])
+  slotId             String?          @map("slot")
+  frequency          String           @default("weekly")
+  nextDate           DateTime?        @postgresql.Date
+  autoDeliverySlot   RouteSlot?       @relation("RecurringPickup_autoDeliverySlot", fields: [autoDeliverySlotId], references: [id])
+  autoDeliverySlotId String?          @map("autoDeliverySlot")
+  servicesRequested  Json?            @default("[]")
+  bagCount           Int              @default(1)
+  note               String           @default("")
+  status             String           @default("active")
+  skipDates          Json?            @default("[]")
+  lastGeneratedFor   DateTime?        @postgresql.Date
+  lastReminderFor    DateTime?        @postgresql.Date
+  publicToken        String?          @unique
+  stops              DeliveryStop[]   @relation("DeliveryStop_recurring")
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @default(now()) @updatedAt
+
+  @@index([customerId])
+  @@index([addressId])
+  @@index([routeId])
+  @@index([slotId])
+  @@index([nextDate])
+  @@index([autoDeliverySlotId])
+  @@index([status])
+}
+
+model LockerSite {
+  id                String         @id @default(cuid())
+  name              String         @default("")
+  kind              String         @default("regular")
+  address1          String         @default("")
+  address2          String         @default("")
+  city              String         @default("")
+  region            String         @default("")
+  postalCode        String         @default("")
+  lockerMin         Int            @default(1)
+  lockerMax         Int            @default(20)
+  route             Route?         @relation("LockerSite_route", fields: [routeId], references: [id])
+  routeId           String?        @map("route")
+  location          Location?      @relation("LockerSite_location", fields: [locationId], references: [id])
+  locationId        String?        @map("location")
+  instructions      String         @default("")
+  deliveryFeeAmount Int?
+  isActive          Boolean        @default(true)
+  orders            Order[]        @relation("Order_lockerSite")
+  stops             DeliveryStop[] @relation("DeliveryStop_lockerSite")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @default(now()) @updatedAt
+
+  @@index([routeId])
+  @@index([locationId])
+}
+
+model PaymentProvider {
+  id                       String    @id @default(cuid())
+  name                     String    @default("")
+  code                     String    @unique @default("")
+  isInstalled              Boolean   @default(true)
+  createPaymentFunction    String    @default("")
+  getPaymentStatusFunction String    @default("")
+  capturePaymentFunction   String    @default("")
+  refundPaymentFunction    String    @default("")
+  handleWebhookFunction    String    @default("")
+  metadata                 Json?     @default("{}")
+  payments                 Payment[] @relation("Payment_provider")
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @default(now()) @updatedAt
+}
+
+model Payment {
+  id                       String              @id @default(cuid())
+  number                   String              @unique @default("")
+  provider                 PaymentProvider?    @relation("Payment_provider", fields: [providerId], references: [id])
+  providerId               String?             @map("provider")
+  tender                   String              @default("cash")
+  purpose                  String              @default("order")
+  status                   String              @default("pending")
+  amount                   Int                 @default(0)
+  tipAmount                Int                 @default(0)
+  refundedAmount           Int                 @default(0)
+  bonusAmount              Int                 @default(0)
+  roundingAmount           Int                 @default(0)
+  currencyCode             String              @default("USD")
+  customer                 Customer?           @relation("Payment_customer", fields: [customerId], references: [id])
+  customerId               String?             @map("customer")
+  businessAccount          BusinessAccount?    @relation("Payment_businessAccount", fields: [businessAccountId], references: [id])
+  businessAccountId        String?             @map("businessAccount")
+  invoice                  Invoice?            @relation("Payment_invoice", fields: [invoiceId], references: [id])
+  invoiceId                String?             @map("invoice")
+  allocations              PaymentAllocation[] @relation("PaymentAllocation_payment")
+  refunds                  Refund[]            @relation("Refund_payment")
+  providerPaymentId        String              @default("")
+  providerSessionId        String              @default("")
+  savedCard                SavedCard?          @relation("Payment_savedCard", fields: [savedCardId], references: [id])
+  savedCardId              String?             @map("savedCard")
+  idempotencyKey           String              @unique @default("")
+  reference                String              @default("")
+  failureCode              String              @default("")
+  failureMessage           String              @default("")
+  attempt                  Int                 @default(0)
+  nextRetryAt              DateTime?
+  takenBy                  User?               @relation("Payment_takenBy", fields: [takenById], references: [id])
+  takenById                String?             @map("takenBy")
+  location                 Location?           @relation("Payment_location", fields: [locationId], references: [id])
+  locationId               String?             @map("location")
+  businessDate             DateTime?           @postgresql.Date
+  capturedAt               DateTime?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @default(now()) @updatedAt
+  from_CreditEntry_payment CreditEntry[]       @relation("CreditEntry_payment")
+
+  @@index([providerId])
+  @@index([tender])
+  @@index([status])
+  @@index([customerId])
+  @@index([businessAccountId])
+  @@index([invoiceId])
+  @@index([providerPaymentId])
+  @@index([providerSessionId])
+  @@index([savedCardId])
+  @@index([takenById])
+  @@index([locationId])
+  @@index([businessDate])
+  @@index([businessDate, locationId, tender])
+  @@index([status, nextRetryAt])
+}
+
+model PaymentAllocation {
+  id             String   @id @default(cuid())
+  payment        Payment  @relation("PaymentAllocation_payment", fields: [paymentId], references: [id])
+  paymentId      String   @map("payment")
+  order          Order    @relation("PaymentAllocation_order", fields: [orderId], references: [id])
+  orderId        String   @map("order")
+  amount         Int      @default(0)
+  refundedAmount Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@unique([paymentId, orderId])
+  @@index([paymentId])
+  @@index([orderId])
+}
+
+model Refund {
+  id               String    @id @default(cuid())
+  payment          Payment   @relation("Refund_payment", fields: [paymentId], references: [id])
+  paymentId        String    @map("payment")
+  amount           Int       @default(0)
+  reason           String    @default("")
+  method           String    @default("cash")
+  status           String    @default("pending")
+  providerRefundId String    @default("")
+  failureMessage   String    @default("")
+  idempotencyKey   String    @unique @default("")
+  allocations      Json?     @default("[]")
+  approvedBy       User?     @relation("Refund_approvedBy", fields: [approvedById], references: [id])
+  approvedById     String?   @map("approvedBy")
+  requestedBy      User?     @relation("Refund_requestedBy", fields: [requestedById], references: [id])
+  requestedById    String?   @map("requestedBy")
+  claim            Claim?    @relation("Refund_claim", fields: [claimId], references: [id])
+  claimId          String?   @map("claim")
+  location         Location? @relation("Refund_location", fields: [locationId], references: [id])
+  locationId       String?   @map("location")
+  businessDate     DateTime? @postgresql.Date
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@index([paymentId])
+  @@index([status])
+  @@index([approvedById])
+  @@index([requestedById])
+  @@index([claimId])
+  @@index([locationId])
+  @@index([businessDate])
+}
+
+model CreditEntry {
+  id                 String   @id @default(cuid())
+  customer           Customer @relation("CreditEntry_customer", fields: [customerId], references: [id])
+  customerId         String   @map("customer")
+  amount             Int      @default(0)
+  kind               String   @default("adjustment")
+  order              Order?   @relation("CreditEntry_order", fields: [orderId], references: [id])
+  orderId            String?  @map("order")
+  payment            Payment? @relation("CreditEntry_payment", fields: [paymentId], references: [id])
+  paymentId          String?  @map("payment")
+  claim              Claim?   @relation("CreditEntry_claim", fields: [claimId], references: [id])
+  claimId            String?  @map("claim")
+  note               String   @default("")
+  actor              User?    @relation("CreditEntry_actor", fields: [actorId], references: [id])
+  actorId            String?  @map("actor")
+  key                String   @unique @default("")
+  balanceAfterAmount Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @default(now()) @updatedAt
+
+  @@index([customerId])
+  @@index([orderId])
+  @@index([paymentId])
+  @@index([claimId])
+  @@index([actorId])
+  @@index([customerId, createdAt])
+}
+
+model Invoice {
+  id                           String            @id @default(cuid())
+  invoiceNumber                String?           @unique
+  businessAccount              BusinessAccount   @relation("Invoice_businessAccount", fields: [businessAccountId], references: [id])
+  businessAccountId            String            @map("businessAccount")
+  status                       String            @default("draft")
+  periodStart                  DateTime?         @postgresql.Date
+  periodEnd                    DateTime?         @postgresql.Date
+  issuedAt                     DateTime?
+  dueDate                      DateTime?         @postgresql.Date
+  orders                       Order[]           @relation("Order_invoice")
+  payments                     Payment[]         @relation("Payment_invoice")
+  subtotalAmount               Int               @default(0)
+  discountAmount               Int               @default(0)
+  taxAmount                    Int               @default(0)
+  totalAmount                  Int               @default(0)
+  paidAmount                   Int               @default(0)
+  balanceAmount                Int               @default(0)
+  currencyCode                 String            @default("USD")
+  poNumber                     String            @default("")
+  note                         String            @default("")
+  publicToken                  String?           @unique
+  idempotencyKey               String?           @unique
+  sentAt                       DateTime?
+  voidedAt                     DateTime?
+  voidReason                   String            @default("")
+  createdBy                    User?             @relation("Invoice_createdBy", fields: [createdById], references: [id])
+  createdById                  String?           @map("createdBy")
+  createdAt                    DateTime          @default(now())
+  updatedAt                    DateTime          @default(now()) @updatedAt
+  from_NotificationLog_invoice NotificationLog[] @relation("NotificationLog_invoice")
+
+  @@index([businessAccountId])
+  @@index([status])
+  @@index([createdById])
+  @@index([businessAccountId, status])
+  @@index([status, dueDate])
+}
+
+model DayClose {
+  id                String    @id @default(cuid())
+  location          Location  @relation("DayClose_location", fields: [locationId], references: [id])
+  locationId        String    @map("location")
+  businessDate      DateTime  @postgresql.Date
+  status            String    @default("closed")
+  expected          Json?     @default("{}")
+  countedCashAmount Int       @default(0)
+  overShortAmount   Int       @default(0)
+  payoutsAmount     Int       @default(0)
+  note              String    @default("")
+  closedBy          User?     @relation("DayClose_closedBy", fields: [closedById], references: [id])
+  closedById        String?   @map("closedBy")
+  closedAt          DateTime?
+  reopenedBy        User?     @relation("DayClose_reopenedBy", fields: [reopenedById], references: [id])
+  reopenedById      String?   @map("reopenedBy")
+  reopenedAt        DateTime?
+  reopenReason      String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  @@unique([locationId, businessDate])
+  @@index([locationId])
+  @@index([businessDate])
+  @@index([closedById])
+  @@index([reopenedById])
+}
+
+model DrawerPayout {
+  id           String   @id @default(cuid())
+  location     Location @relation("DrawerPayout_location", fields: [locationId], references: [id])
+  locationId   String   @map("location")
+  businessDate DateTime @postgresql.Date
+  amount       Int      @default(0)
+  reason       String   @default("")
+  by           User?    @relation("DrawerPayout_by", fields: [byId], references: [id])
+  byId         String?  @map("by")
+  key          String?  @unique
+  at           DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@index([locationId])
+  @@index([byId])
+  @@index([locationId, businessDate])
+}
+
+model PaymentWebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String    @default("")
+  eventId     String    @unique @default("")
+  type        String    @default("")
+  payload     Json?     @default("{}")
+  status      String    @default("received")
+  error       String    @default("")
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([status])
+}
+
+model OrderIssue {
+  id                 String       @id @default(cuid())
+  order              Order        @relation("OrderIssue_order", fields: [orderId], references: [id])
+  orderId            String       @map("order")
+  garments           Garment[]    @relation("Garment_issues")
+  kind               String       @default("other")
+  description        String       @default("")
+  stageWhenReported  String       @default("")
+  status             String       @default("open")
+  resolution         String       @default("")
+  reportedBy         User?        @relation("OrderIssue_reportedBy", fields: [reportedById], references: [id])
+  reportedById       String?      @map("reportedBy")
+  reportedByCustomer Boolean      @default(false)
+  resolvedBy         User?        @relation("OrderIssue_resolvedBy", fields: [resolvedById], references: [id])
+  resolvedById       String?      @map("resolvedBy")
+  resolvedAt         DateTime?
+  redoOrder          Order?       @relation("OrderIssue_redoOrder", fields: [redoOrderId], references: [id])
+  redoOrderId        String?      @map("redoOrder")
+  claim              Claim?       @relation("Claim_issue")
+  photos             OrderPhoto[] @relation("OrderPhoto_issue")
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@index([reportedById])
+  @@index([resolvedById])
+  @@index([redoOrderId])
+}
+
+model Claim {
+  id                         String            @id @default(cuid())
+  number                     String            @unique @default("")
+  customer                   Customer          @relation("Claim_customer", fields: [customerId], references: [id])
+  customerId                 String            @map("customer")
+  order                      Order             @relation("Claim_order", fields: [orderId], references: [id])
+  orderId                    String            @map("order")
+  issue                      OrderIssue?       @relation("Claim_issue", fields: [issueId], references: [id])
+  issueId                    String?           @unique @map("issue")
+  kind                       String            @default("damaged")
+  status                     String            @default("open")
+  customerStatement          String            @default("")
+  investigationNotes         String            @default("")
+  responsibility             String            @default("undetermined")
+  lines                      ClaimLine[]       @relation("ClaimLine_claim")
+  offeredAmount              Int               @default(0)
+  settledAmount              Int               @default(0)
+  method                     String            @default("account_credit")
+  waiveOrderCharges          Boolean           @default(false)
+  denialReason               String            @default("")
+  offeredAt                  DateTime?
+  acceptedAt                 DateTime?
+  acceptedVia                String            @default("none")
+  settledAt                  DateTime?
+  handledBy                  User?             @relation("Claim_handledBy", fields: [handledById], references: [id])
+  handledById                String?           @map("handledBy")
+  openedBy                   User?             @relation("Claim_openedBy", fields: [openedById], references: [id])
+  openedById                 String?           @map("openedBy")
+  openedByCustomer           Boolean           @default(false)
+  publicToken                String?           @unique
+  photos                     OrderPhoto[]      @relation("OrderPhoto_claim")
+  refunds                    Refund[]          @relation("Refund_claim")
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @default(now()) @updatedAt
+  from_CreditEntry_claim     CreditEntry[]     @relation("CreditEntry_claim")
+  from_NotificationLog_claim NotificationLog[] @relation("NotificationLog_claim")
+
+  @@index([customerId])
+  @@index([orderId])
+  @@index([status])
+  @@index([handledById])
+  @@index([openedById])
+}
+
+model ClaimLine {
+  id                    String    @id @default(cuid())
+  claim                 Claim     @relation("ClaimLine_claim", fields: [claimId], references: [id])
+  claimId               String    @map("claim")
+  garment               Garment?  @relation("ClaimLine_garment", fields: [garmentId], references: [id])
+  garmentId             String?   @map("garment")
+  description           String    @default("")
+  replacementCostAmount Int       @default(0)
+  purchasedOn           DateTime? @postgresql.Date
+  ageMonths             Int?
+  lifeExpectancyYears   Int?
+  condition             String    @default("average")
+  straightLinePct       Int       @default(0)
+  adjustmentPct         Int       @default(0)
+  amount                Int       @default(0)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+
+  @@index([claimId])
+  @@index([garmentId])
+}
+
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  key         String   @unique @default("")
+  scope       String   @default("")
+  requestHash String   @default("")
+  result      Json?
+  status      String   @default("started")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
+model ManagerApproval {
+  id            String    @id @default(cuid())
+  action        String    @default("")
+  subjectKind   String    @default("")
+  subjectId     String    @default("")
+  requestedBy   User?     @relation("ManagerApproval_requestedBy", fields: [requestedById], references: [id])
+  requestedById String?   @map("requestedBy")
+  approvedBy    User?     @relation("ManagerApproval_approvedBy", fields: [approvedById], references: [id])
+  approvedById  String?   @map("approvedBy")
+  reason        String    @default("")
+  amount        Int?
+  status        String    @default("approved")
+  tokenHash     String?   @unique
+  expiresAt     DateTime?
+  consumedAt    DateTime?
+  at            DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@index([action])
+  @@index([subjectId])
+  @@index([requestedById])
+  @@index([approvedById])
+  @@index([at])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actor       User?    @relation("AuditEvent_actor", fields: [actorId], references: [id])
+  actorId     String?  @map("actor")
+  action      String   @default("")
+  subjectKind String   @default("")
+  subjectId   String   @default("")
+  before      Json?
+  after       Json?
+  at          DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([actorId])
+  @@index([action])
+  @@index([subjectKind])
+  @@index([at])
+}
+
+model NotificationLog {
+  id          String        @id @default(cuid())
+  kind        String        @default("")
+  channel     String        @default("email")
+  to          String        @default("")
+  subject     String        @default("")
+  body        String        @default("")
+  link        String        @default("")
+  status      String        @default("skipped")
+  error       String        @default("")
+  customer    Customer?     @relation("NotificationLog_customer", fields: [customerId], references: [id])
+  customerId  String?       @map("customer")
+  order       Order?        @relation("NotificationLog_order", fields: [orderId], references: [id])
+  orderId     String?       @map("order")
+  stop        DeliveryStop? @relation("NotificationLog_stop", fields: [stopId], references: [id])
+  stopId      String?       @map("stop")
+  invoice     Invoice?      @relation("NotificationLog_invoice", fields: [invoiceId], references: [id])
+  invoiceId   String?       @map("invoice")
+  claim       Claim?        @relation("NotificationLog_claim", fields: [claimId], references: [id])
+  claimId     String?       @map("claim")
+  deliveryKey String        @unique @default("")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @default(now()) @updatedAt
+
+  @@index([kind])
+  @@index([status])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([stopId])
+  @@index([invoiceId])
+  @@index([claimId])
+}
+
+model MessageTemplate {
+  id           String   @id @default(cuid())
+  kind         String   @unique @default("")
+  smsText      String   @default("")
+  emailSubject String   @default("")
+  emailBody    String   @default("")
+  isEnabled    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+}
+
+model JobRun {
+  id         String    @id @default(cuid())
+  name       String    @default("")
+  startedAt  DateTime?
+  finishedAt DateTime?
+  result     Json?
+  leaseUntil DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@index([name])
 }

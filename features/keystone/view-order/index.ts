@@ -12,15 +12,12 @@ export const VIEW_ORDER = [
   "text",
   "password",
   "relationship",
-  "timestamp",
   "checkbox",
-  "document",
+  "timestamp",
   "select",
-  "integer",
-  "multiselect",
-  "float",
-  "decimal",
-  "bigInt",
   "json",
-  "image"
+  "image",
+  "integer",
+  "@keystone-6/core/fields/types/calendarDay/views",
+  "@keystone-6/core/fields/types/file/views"
 ];
