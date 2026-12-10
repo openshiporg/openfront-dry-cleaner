@@ -111,3 +111,12 @@ The database can be a network hop away, where every statement costs a fixed time
 - **`recordPayment` reads the store settings before it opens the transaction**; the built-in payment provider's id is looked up once per server process; the receipt's two log rows (text and email) are claimed in one statement.
 - **A transaction whose app has gone away ends by itself.** The first lock statement of every command sets `idle_in_transaction_session_timeout` (the transaction limit plus 15 seconds) and `lock_timeout` (the transaction limit) for that transaction only. The scratch server has neither set, so a server process that froze in the middle of a command kept its locks until the connection died: seen in a test run, where a frozen run held its locks for 27 minutes and everything behind it waited.
 - **`connect_timeout=30`** on the test runner's connection: a new connection to the scratch database takes about three seconds and the default of five sometimes is not enough.
+
+## Stripe itself (test key)
+
+`tests/dry-cleaner/stripe-live.test.ts` runs the real commands and the real adapter against Stripe with a test key (`sk_test_…`); it refuses a live key and is skipped, with a message, when no key is set.
+
+- **Proven against Stripe**: a pay page opens for the order total and reads back unpaid; a card setup page opens; a saved Visa is charged for the order total and the same key again is the same payment; part of it is refunded to the card; a declined card leaves the order unpaid with the bank's reason; a charge whose answer is dropped stays `unknown`, blocks a second charge, and is found at Stripe and settled once by `settlePayment`.
+- **Not provable from a test**: typing a card into Stripe's own page. The card is put on the Stripe customer through Stripe's API with its published test cards and the `SavedCard` row is written by the test, so `confirmCardSetup` reading a finished setup page is covered only at the HTTP boundary (`money.test.ts`). `pm_card_chargeDeclined` is refused when attached, so the decline uses `pm_card_chargeCustomerFail`, which attaches and declines when charged.
+- **Not provable locally**: Stripe delivering a webhook (it cannot reach a local address). The signature check is tested with payloads signed the way Stripe signs them; a Stripe-delivered event waits for the live deployment.
+- **Everything created at Stripe carries `metadata.app = openfront-dry-cleaner`** (customers, pay pages, charges, refunds, setup pages), so its objects can be told apart on an account other software also uses.

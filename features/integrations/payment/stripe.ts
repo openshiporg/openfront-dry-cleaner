@@ -21,7 +21,9 @@ function form(values: Record<string, string | number | undefined>) {
   for (const [name, value] of Object.entries(values)) if (value !== undefined && value !== '') body.append(name, String(value))
   return body
 }
-const meta = (values: Record<string, string>, prefix = 'metadata') => Object.fromEntries(Object.entries(values).map(([k, v]) => [`${prefix}[${k}]`, v]))
+/** Everything this app creates at Stripe says so, so its objects can be told apart on an account shared with other software. */
+const APP = 'openfront-dry-cleaner'
+const meta = (values: Record<string, string>, prefix = 'metadata') => Object.fromEntries(Object.entries({ app: APP, ...values }).map(([k, v]) => [`${prefix}[${k}]`, v]))
 
 type StripeErrorBody = { error?: { type?: string; code?: string; decline_code?: string; message?: string; payment_intent?: Intent } }
 
@@ -149,7 +151,7 @@ export async function refundPaymentFunction(args: RefundPaymentArgs): Promise<Re
   const earlier = list.data.find((r) => r.metadata?.refundKey === args.refundKey)
   if (earlier) return refundResult(earlier)
   if (args.lookupOnly) return { status: 'not_found', id: '', failureMessage: '' }
-  return refundResult(await request<Refund>('/refunds', { method: 'POST', idempotencyKey: `dc-refund:${args.refundKey}`, body: form({ payment_intent: decodeURIComponent(intent), amount: args.amount, 'metadata[refundKey]': args.refundKey }) }))
+  return refundResult(await request<Refund>('/refunds', { method: 'POST', idempotencyKey: `dc-refund:${args.refundKey}`, body: form({ payment_intent: decodeURIComponent(intent), amount: args.amount, ...meta({ refundKey: args.refundKey }) }) }))
 }
 
 /** Stripe's signature scheme: `t=<unix>,v1=<hex>` over `<t>.<raw body>`; old events are refused so a captured request cannot be replayed. */
@@ -183,7 +185,7 @@ export async function handleWebhookFunction({ rawBody, signature }: WebhookArgs)
 export type SavedCardDetails = { paymentMethodId: string; providerCustomerId: string; brand: string; last4: string; expMonth: number | null; expYear: number | null; metadata: Record<string, string> }
 
 export async function createStripeCustomer(input: { ownerKey: string; email?: string; name?: string; phone?: string }) {
-  return (await request<{ id: string }>('/customers', { method: 'POST', idempotencyKey: `dc-customer:${input.ownerKey}`, body: form({ email: input.email, name: input.name, phone: input.phone, 'metadata[ownerKey]': input.ownerKey }) })).id
+  return (await request<{ id: string }>('/customers', { method: 'POST', idempotencyKey: `dc-customer:${input.ownerKey}`, body: form({ email: input.email, name: input.name, phone: input.phone, ...meta({ ownerKey: input.ownerKey }) }) })).id
 }
 
 export async function createCardSetupSession(input: { providerCustomerId: string; successUrl: string; cancelUrl: string; metadata: Record<string, string> }): Promise<CreatePaymentResult> {
