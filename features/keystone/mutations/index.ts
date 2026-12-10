@@ -5,6 +5,7 @@ import type { PrismaClient } from '@prisma/client'
 import redirectToInit from './redirectToInit'
 import type { Session } from '../access'
 import { counterResolvers, counterTypeDefs } from './counter'
+import { moneyResolvers, moneyTypeDefs } from './money'
 
 const graphql = String.raw
 
@@ -19,14 +20,16 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       type Query {
         redirectToInit: Boolean
         ${counterTypeDefs.query}
+        ${moneyTypeDefs.query}
       }
       type Mutation {
         ${counterTypeDefs.mutation}
+        ${moneyTypeDefs.mutation}
       }
     `,
     resolvers: {
-      Query: { redirectToInit, ...counterResolvers.Query },
-      Mutation: { ...counterResolvers.Mutation },
+      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query },
+      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation },
     },
   })
 }

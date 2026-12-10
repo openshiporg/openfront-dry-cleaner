@@ -64,6 +64,7 @@ export const StoreSettings = list({
     requirePaymentBeforeLockerCode: flag(true),
     chargeRetryDays: json({ defaultValue: [1, 4, 9] }),
     tipsEnabled: flag(false),
+    creditBonusPct: integer({ defaultValue: 0, validation: { isRequired: true, min: 0, max: 100 }, ui: { description: 'Extra prepaid credit given on every credit purchase, as a percent of the amount paid. 10 means pay 100, get 110.' } }),
     tipPresetsPct: json({ defaultValue: [10, 15, 20] }),
     acceptedTenders: json({ defaultValue: DEFAULT_TENDERS }),
     // Delivery

@@ -97,7 +97,7 @@ export const JobRun = list({
   access: commandList(permissions.canManageSettings),
   ui: commandUi({ labelField: 'name', listView: { initialColumns: ['name', 'startedAt', 'finishedAt'] } }),
   fields: {
-    name: text({ validation: { isRequired: true }, isIndexed: true }),
+    name: text({ validation: { isRequired: true }, isIndexed: 'unique' }),
     startedAt: timestamp(),
     finishedAt: timestamp(),
     result: json(),

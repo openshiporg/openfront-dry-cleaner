@@ -1,7 +1,7 @@
 import type { Order, PrismaClient, StoreSettings } from '@prisma/client'
 
 import type { Session } from '../access'
-import { CommandError, assertAtLocation, businessDay, cleanText, dayToDate, getSettings, idList, locks, nextNumber, orderEvent, requireKey, requireStaff, roundDiv, transaction, wholeAmount, type Actor, type Tx } from './business'
+import { CommandError, assertAtLocation, cleanText, getSettings, idList, locks, moneyDate, nextNumber, orderEvent, requireKey, requireStaff, roundDiv, transaction, wholeAmount, type Actor, type Tx } from './business'
 import { writeCredit } from './ledger'
 import { fmtMoney, flush, type Outbox } from './notify'
 import { cashRoundingStep, recalcOrder } from './pricing'
@@ -42,7 +42,7 @@ export type TakenPayment = { paymentId: string; number: string; amount: number; 
  * the caller's transaction (orders already locked by `payableOrders`). One
  * `Payment`, one allocation per order, each order recomputed.
  */
-export async function takeCounterPayment(tx: Tx, actor: Actor, settings: StoreSettings, orders: Order[], input: Omit<PaymentInput, 'orderIds'>, outbox: Outbox): Promise<TakenPayment> {
+export async function takeCounterPayment(tx: Tx, actor: Actor | null, settings: StoreSettings, orders: Order[], input: Omit<PaymentInput, 'orderIds'>, outbox: Outbox): Promise<TakenPayment> {
   const key = requireKey(input.idempotencyKey)
   const tender = cleanText(input.tender, 30) as CounterTender
   if (!COUNTER_TENDERS.includes(tender)) throw new CommandError('Choose how the customer is paying.')
@@ -82,11 +82,12 @@ export async function takeCounterPayment(tx: Tx, actor: Actor, settings: StoreSe
   const provider = await tx.paymentProvider.findUnique({ where: { code: MANUAL_PROVIDER }, select: { id: true } })
   const number = `P${await nextNumber(tx, 'payment', 100001)}`
   const location = orders[0].currentLocationId ?? orders[0].intakeLocationId
+  const paidAt = actor?.session.data.defaultLocation?.id ?? location
   const payment = await tx.payment.create({ data: {
     number, providerId: provider?.id ?? null, tender, purpose: 'order', status: 'succeeded', amount, roundingAmount, currencyCode: settings.currencyCode, customerId, idempotencyKey: key,
-    reference: cleanText(input.reference, 120), takenById: actor.userId, locationId: actor.session.data.defaultLocation?.id ?? location, businessDate: dayToDate(businessDay(settings, now)), capturedAt: now,
+    reference: cleanText(input.reference, 120), takenById: actor?.userId ?? null, locationId: paidAt, businessDate: await moneyDate(tx, settings, paidAt, now), capturedAt: now,
   } })
-  if (tender === 'account_credit') await writeCredit(tx, { customerId, amount: -amount, kind: 'spend', key: `pay:${payment.id}`, paymentId: payment.id, orderId: orders.length === 1 ? orders[0].id : null, actorId: actor.userId, note: `Orders ${orders.map((o) => o.ticketNumber).join(', ')}` })
+  if (tender === 'account_credit') await writeCredit(tx, { customerId, amount: -amount, kind: 'spend', key: `pay:${payment.id}`, paymentId: payment.id, orderId: orders.length === 1 ? orders[0].id : null, actorId: actor?.userId ?? null, note: `Orders ${orders.map((o) => o.ticketNumber).join(', ')}` })
 
   let left = amount
   const paid: TakenPayment['orders'] = []
@@ -96,7 +97,7 @@ export async function takeCounterPayment(tx: Tx, actor: Actor, settings: StoreSe
     left -= share
     await tx.paymentAllocation.create({ data: { paymentId: payment.id, orderId: order.id, amount: share } })
     const totals = await recalcOrder(tx, order.id)
-    await orderEvent(tx, { orderId: order.id, kind: 'payment', summary: `Paid ${fmtMoney(share, settings)} by ${TENDER_LABELS[tender]}${payment.reference ? ` (${payment.reference})` : ''}`, data: { paymentId: payment.id, amount: share, tender }, actorId: actor.userId })
+    await orderEvent(tx, { orderId: order.id, kind: 'payment', summary: `Paid ${fmtMoney(share, settings)} by ${TENDER_LABELS[tender]}${payment.reference ? ` (${payment.reference})` : ''}`, data: { paymentId: payment.id, amount: share, tender }, actorId: actor?.userId ?? null, actorKind: actor ? 'staff' : 'customer' })
     paid.push({ orderId: order.id, ticketNumber: order.ticketNumber, paidAmount: totals.paidAmount, balanceAmount: totals.balanceAmount, paymentStatus: totals.paymentStatus })
   }
   await tx.customer.update({ where: { id: customerId }, data: { lifetimeSpendAmount: { increment: amount } } })

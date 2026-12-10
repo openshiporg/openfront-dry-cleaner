@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 
 import { has, sessionLocationIds, type Session } from '../access'
-import { CommandError, cleanText, getSettings, guarded, requireStaff } from './business'
+import { CommandError, assertAtLocation, cleanText, getSettings, guarded, requireStaff } from './business'
 
 const STAFF_READ = ['canManageOrders', 'canWorkPlant', 'canTakePayments', 'canManageIssues', 'canManageDelivery', 'canViewReports'] as const
 
@@ -139,4 +139,58 @@ export async function reprint(prisma: PrismaClient, session: Session | undefined
   if (!order) throw new CommandError('That order was not found.')
   await db.orderEvent.create({ data: { orderId: order.id, kind: 'print', summary: what === 'ticket' ? 'Ticket reprinted' : 'Tags reprinted', actorId: actor.userId, actorKind: 'staff' } })
   return { url: `/api/print/${what}/${order.id}` }
+}
+
+const PAYMENT_TABS: Record<string, object> = {
+  all: {},
+  needs_attention: { OR: [{ status: 'unknown' }, { status: 'failed', tender: 'card_on_file' }, { refunds: { some: { status: { in: ['pending', 'unknown'] } } } }] },
+  succeeded: { status: { in: ['succeeded', 'partially_refunded'] } },
+  refunded: { status: { in: ['partially_refunded', 'refunded'] } },
+  pending: { status: { in: ['pending', 'unknown'] } },
+  failed: { status: { in: ['failed', 'cancelled'] } },
+}
+export const PAYMENT_LIST_TABS = Object.keys(PAYMENT_TABS)
+
+const PAYMENT_ROW = {
+  id: true, number: true, tender: true, purpose: true, status: true, amount: true, tipAmount: true, refundedAmount: true, bonusAmount: true, roundingAmount: true, currencyCode: true, reference: true, failureCode: true, failureMessage: true, attempt: true, nextRetryAt: true, capturedAt: true, businessDate: true, createdAt: true,
+  customer: { select: { id: true, firstName: true, lastName: true, phone: true } }, takenBy: { select: { id: true, name: true } }, location: { select: { id: true, name: true } }, savedCard: { select: { brand: true, last4: true } },
+  allocations: { select: { amount: true, refundedAmount: true, order: { select: { id: true, ticketNumber: true } } } },
+} as const
+
+/** Payments list for the money screen. Location-limited staff see their locations only. */
+export async function findPayments(prisma: PrismaClient, session: Session | undefined, input: { query?: string | null; tab?: string | null; locationId?: string | null; customerId?: string | null; businessDate?: string | null; skip?: number | null; take?: number | null } = {}) {
+  requireStaff(session, 'canTakePayments', 'canViewReports')
+  const db = guarded(prisma)
+  const mine = session && !has(session, 'canManageSettings') ? (session.data.locations ?? []).map((l) => l.id) : []
+  const q = cleanText(input.query, 80)
+  const day = cleanText(input.businessDate, 10)
+  const where = { AND: [
+    PAYMENT_TABS[cleanText(input.tab, 30) || 'all'] ?? {},
+    mine.length ? { OR: [{ locationId: { in: mine } }, { locationId: null }] } : {},
+    input.locationId ? { locationId: cleanText(input.locationId, 64) } : {},
+    input.customerId ? { customerId: cleanText(input.customerId, 64) } : {},
+    /^\d{4}-\d{2}-\d{2}$/.test(day) ? { businessDate: new Date(`${day}T00:00:00.000Z`) } : {},
+    q ? { OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { reference: { contains: q, mode: 'insensitive' as const } }, { allocations: { some: { order: { ticketNumber: q } } } }, { customer: { OR: [{ lastName: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } }] } : {},
+  ] }
+  const skip = Math.max(0, Math.floor(Number(input.skip) || 0)), take = Math.min(100, Math.max(1, Math.floor(Number(input.take) || 50)))
+  const [payments, total] = await Promise.all([db.payment.findMany({ where, select: PAYMENT_ROW, orderBy: { createdAt: 'desc' }, skip, take }), db.payment.count({ where })])
+  return { payments, total, skip, take }
+}
+
+export async function paymentDetail(prisma: PrismaClient, session: Session | undefined, input: { id: string }) {
+  requireStaff(session, 'canTakePayments', 'canViewReports')
+  const db = guarded(prisma)
+  const payment = await db.payment.findUnique({ where: { id: cleanText(input.id, 64) }, select: { ...PAYMENT_ROW, locationId: true, refunds: { select: { id: true, amount: true, reason: true, method: true, status: true, failureMessage: true, allocations: true, createdAt: true, requestedBy: { select: { name: true } }, approvedBy: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 } } })
+  if (!payment) throw new CommandError('That payment was not found.')
+  if (payment.locationId) assertAtLocation(session, payment.locationId)
+  const card = payment.tender === 'card_online' || payment.tender === 'card_on_file'
+  const refundable = ['succeeded', 'partially_refunded'].includes(payment.status) ? payment.amount - payment.refundedAmount : 0
+  return {
+    payment,
+    refundableAmount: refundable,
+    refundMethods: refundable <= 0 || payment.purpose === 'invoice' ? [] : [...(card ? ['provider'] : payment.tender === 'account_credit' ? [] : [...new Set([payment.tender, 'cash'])]), ...(payment.customer && payment.purpose !== 'credit_topup' ? ['credit'] : [])],
+    actions: { settle: card && ['pending', 'unknown'].includes(payment.status), retry: payment.status === 'failed' && payment.tender === 'card_on_file', refund: refundable > 0 && payment.purpose !== 'invoice' },
+    needsManager: { refund: !has(session, 'canApproveMoney') },
+    links: { receipt: `/api/print/receipt/${payment.id}` },
+  }
 }

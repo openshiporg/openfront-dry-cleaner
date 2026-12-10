@@ -89,7 +89,7 @@ export const Refund = list({
     payment: requiredRelation('Payment.refunds'),
     amount: amount({ validation: { isRequired: true, min: 0 } }),
     reason: text(),
-    method: choice(['provider', 'cash', 'check', 'credit'], 'cash'),
+    method: choice(['provider', 'cash', 'check', 'card_external', 'bank_transfer', 'credit'], 'cash'),
     status: choice(['pending', 'succeeded', 'failed', 'unknown'], 'pending', { isIndexed: true }),
     providerRefundId: text(),
     failureMessage: text(),

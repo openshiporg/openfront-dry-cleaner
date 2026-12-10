@@ -4,6 +4,8 @@ import { SEEDED_ROLES, type Session } from '../access'
 import { normalisePostalCode } from '../models/delivery'
 import { normalisePhone } from '../models/people'
 import { CommandError, audit, cleanEmail, cleanText, getSettings, guarded, requireStaff, transaction, wholeAmount, wholeNumber, type Tx } from './business'
+import { stripeConfigured } from '../../integrations/payment/stripe'
+import { cardsOn } from './cards'
 import { MESSAGE_TEMPLATES } from './notify'
 import { MANUAL_PROVIDER, STRIPE_PROVIDER } from './payments'
 
@@ -115,7 +117,7 @@ export async function ensureBasics(tx: Tx) {
   // skipDuplicates: rows a store already has (and may have edited) are left as they are.
   await tx.paymentProvider.createMany({ skipDuplicates: true, data: [
     { code: MANUAL_PROVIDER, name: 'Cash, check and external terminal', isInstalled: true, ...manual },
-    { code: STRIPE_PROVIDER, name: 'Stripe', isInstalled: Boolean(process.env.STRIPE_SECRET_KEY), ...stripe },
+    { code: STRIPE_PROVIDER, name: 'Stripe', isInstalled: true, ...stripe },
   ] })
   await tx.messageTemplate.createMany({ skipDuplicates: true, data: Object.entries(MESSAGE_TEMPLATES).map(([kind, t]) => ({ kind, smsText: t.smsText, emailSubject: t.emailSubject, emailBody: t.emailBody, isEnabled: true })) })
 }
@@ -217,7 +219,7 @@ export async function runOnboarding(prisma: PrismaClient, session: Session | und
     await audit(tx, { actorId: actor.userId, action: 'onboarding', subjectKind: 'StoreSettings', subjectId: '1', before, after: { name, timezone, services, trackingLevel, taxRateBps, delivery: Boolean(delivery) } })
     return { locationId: location.id, locationCode: code, priceListId, products, routeId }
   })
-  return { ...result, cardPayments: Boolean(process.env.STRIPE_SECRET_KEY), next: '/dashboard/platform/pos' }
+  return { ...result, cardPayments: await cardsOn(guarded(prisma)), next: '/dashboard/platform/pos' }
 }
 
 /** What the dashboard needs to decide between Setup and Today, and what to render (no card buttons without a card provider). */
@@ -228,7 +230,7 @@ export async function setupStatus(prisma: PrismaClient, session: Session | undef
   return {
     setupDone: Boolean(settings.setupCompletedAt), storeName: settings.name, locations, productCount: products, currencyCode: settings.currencyCode, locale: settings.locale, timezone: settings.timezone, weightUnit: settings.weightUnit,
     trackingLevel: settings.trackingLevel, quickDropEnabled: settings.quickDropEnabled, deliveryEnabled: settings.deliveryEnabled, lockersEnabled: settings.lockersEnabled, acceptedTenders: settings.acceptedTenders,
-    cardPayments: Boolean(stripe?.isInstalled && process.env.STRIPE_SECRET_KEY), counterPaymentTiming: settings.counterPaymentTiming, overrideLimitPct: settings.overrideLimitPct,
+    cardPayments: Boolean(stripe?.isInstalled && stripeConfigured()), counterPaymentTiming: settings.counterPaymentTiming, overrideLimitPct: settings.overrideLimitPct,
     promptRackOnReady: settings.promptRackOnReady, promptBagCountOnReady: settings.promptBagCountOnReady, cashRounding: settings.cashRounding, cashRoundingScope: settings.cashRoundingScope,
     defaultLocationId: session?.data.defaultLocation?.id ?? locations[0]?.id ?? null,
   }

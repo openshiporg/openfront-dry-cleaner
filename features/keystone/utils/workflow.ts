@@ -7,6 +7,7 @@ import { fmtMoney, flush, type Outbox } from './notify'
 import { assertAtOrderLocation } from './orders'
 import { payableOrders, takeCounterPayment, type PaymentInput, type TakenPayment } from './payments'
 import { recalcOrder } from './pricing'
+import { autoChargeReady } from './settlement'
 
 /** Stages that count as "this piece is done and with its order". */
 export const DONE_STAGES = ['assembled', 'racked', 'to_store', 'at_store']
@@ -109,6 +110,8 @@ export async function markReady(prisma: PrismaClient, session: Session | undefin
     return { orders: out }
   })
   await flush(prisma, outbox)
+  // Charge on ready (store setting): after the order is ready, never part of it. A failed charge leaves the order ready with a pay link.
+  await autoChargeReady(prisma, result.orders.map((o) => o.orderId))
   return result
 }
 

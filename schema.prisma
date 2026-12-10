@@ -193,6 +193,7 @@ model StoreSettings {
   requirePaymentBeforeLockerCode Boolean  @default(true)
   chargeRetryDays                Json?    @default("[1,4,9]")
   tipsEnabled                    Boolean  @default(false)
+  creditBonusPct                 Int      @default(0)
   tipPresetsPct                  Json?    @default("[10,15,20]")
   acceptedTenders                Json?    @default("[\"cash\",\"check\",\"card_external\",\"bank_transfer\"]")
   deliveryEnabled                Boolean  @default(false)
@@ -1764,13 +1765,11 @@ model MessageTemplate {
 
 model JobRun {
   id         String    @id @default(cuid())
-  name       String    @default("")
+  name       String    @unique @default("")
   startedAt  DateTime?
   finishedAt DateTime?
   result     Json?
   leaseUntil DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now()) @updatedAt
-
-  @@index([name])
 }

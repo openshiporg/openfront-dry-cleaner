@@ -248,3 +248,21 @@ export function audit(tx: Db, input: { actorId?: string | null; action: string; 
 
 /** Half-up rounding of a ratio of integers. */
 export const roundDiv = (numerator: number, denominator: number) => Math.floor((2 * numerator + denominator) / (2 * denominator))
+
+/**
+ * The business date money is booked on at a location: today, or the next day
+ * once today has been closed there (a closed day never changes; dossier 4.5).
+ * Takes the day's lock, which `closeDay` also takes, so a payment is either
+ * counted in the close or lands on the next day, never in between.
+ */
+export async function moneyDate(tx: Tx, settings: { timezone: string }, locationId: string | null | undefined, at: Date = new Date()) {
+  let day = businessDay(settings, at)
+  if (!locationId) return dayToDate(day)
+  for (let i = 0; i < 30; i++) {
+    await locks.day(tx, locationId, day)
+    const closed = await tx.dayClose.findUnique({ where: { locationId_businessDate: { locationId, businessDate: dayToDate(day) } }, select: { status: true } })
+    if (closed?.status !== 'closed') break
+    day = addDays(day, 1)
+  }
+  return dayToDate(day)
+}

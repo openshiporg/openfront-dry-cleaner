@@ -702,6 +702,7 @@ type StoreSettings {
   requirePaymentBeforeLockerCode: Boolean
   chargeRetryDays: JSON
   tipsEnabled: Boolean
+  creditBonusPct: Int
   tipPresetsPct: JSON
   acceptedTenders: JSON
   deliveryEnabled: Boolean
@@ -796,6 +797,7 @@ input StoreSettingsWhereInput {
   requireCardForPickup: BooleanFilter
   requirePaymentBeforeLockerCode: BooleanFilter
   tipsEnabled: BooleanFilter
+  creditBonusPct: IntFilter
   deliveryEnabled: BooleanFilter
   deliveryFeeAmount: IntFilter
   deliveryFeeFreeOverAmount: IntFilter
@@ -874,6 +876,7 @@ input StoreSettingsOrderByInput {
   requireCardForPickup: OrderDirection
   requirePaymentBeforeLockerCode: OrderDirection
   tipsEnabled: OrderDirection
+  creditBonusPct: OrderDirection
   deliveryEnabled: OrderDirection
   deliveryFeeAmount: OrderDirection
   deliveryFeeFreeOverAmount: OrderDirection
@@ -943,6 +946,7 @@ input StoreSettingsUpdateInput {
   requirePaymentBeforeLockerCode: Boolean
   chargeRetryDays: JSON
   tipsEnabled: Boolean
+  creditBonusPct: Int
   tipPresetsPct: JSON
   acceptedTenders: JSON
   deliveryEnabled: Boolean
@@ -1028,6 +1032,7 @@ input StoreSettingsCreateInput {
   requirePaymentBeforeLockerCode: Boolean
   chargeRetryDays: JSON
   tipsEnabled: Boolean
+  creditBonusPct: Int
   tipPresetsPct: JSON
   acceptedTenders: JSON
   deliveryEnabled: Boolean
@@ -7816,6 +7821,7 @@ type JobRun {
 
 input JobRunWhereUniqueInput {
   id: ID
+  name: String
 }
 
 input JobRunWhereInput {
@@ -8262,6 +8268,26 @@ type Mutation {
   approveWithPin(pin: String!, action: String!, subjectId: ID, amount: Int, reason: String): CommandResult!
   setMyPin(pin: String!): CommandResult!
   setStaffPin(userId: ID!, pin: String): CommandResult!
+  startCounterCheckout(orderIds: [ID!]!): CommandResult!
+  payByToken(token: String!, orderIds: [ID!], tipAmount: Int): CommandResult!
+  confirmPaymentReturn(sessionId: String!): CommandResult!
+  payMyOrders(orderIds: [ID!]!, method: String!, tipAmount: Int, cardId: ID, idempotencyKey: String): CommandResult!
+  chargeCardOnFile(orderIds: [ID!]!, cardId: ID, idempotencyKey: String!): CommandResult!
+  retryCardCharge(paymentId: ID!): CommandResult!
+  settlePayment(paymentId: ID!): CommandResult!
+  refundPayment(paymentId: ID!, amount: Int!, reason: String!, method: String, orderId: ID, idempotencyKey: String!, approvalToken: String): CommandResult!
+  settleRefund(refundId: ID!): CommandResult!
+  startCardSetup(customerId: ID, returnPath: String): CommandResult!
+  confirmCardSetup(setupId: String!, customerId: ID): CommandResult!
+  removeSavedCard(cardId: ID!, customerId: ID!): CommandResult!
+  removeMyCard(cardId: ID!): CommandResult!
+  adjustCredit(customerId: ID!, amount: Int!, kind: String, reason: String!, idempotencyKey: String!, approvalToken: String): CommandResult!
+  sellCredit(customerId: ID!, amount: Int!, tender: String!, reference: String, idempotencyKey: String!): CommandResult!
+  buyCredit(amount: Int!): CommandResult!
+  closeDay(locationId: ID, businessDate: String, countedCashAmount: Int!, note: String): CommandResult!
+  reopenDay(dayCloseId: ID!, reason: String!, approvalToken: String): CommandResult!
+  recordDrawerPayout(locationId: ID, amount: Int!, reason: String!, idempotencyKey: String!, approvalToken: String): CommandResult!
+  runJobs(names: [String!]): CommandResult!
 }
 
 union UserAuthenticationWithPasswordResult = UserAuthenticationWithPasswordSuccess | UserAuthenticationWithPasswordFailure
@@ -8489,6 +8515,11 @@ type Query {
   findOrders(query: String, tab: String, locationId: ID, customerId: ID, skip: Int, take: Int): CommandResult!
   orderDetail(id: ID, ticketNumber: String): CommandResult!
   readyOrdersForCustomer(customerId: ID!): CommandResult!
+  findPayments(query: String, tab: String, locationId: ID, customerId: ID, businessDate: String, skip: Int, take: Int): CommandResult!
+  paymentDetail(id: ID!): CommandResult!
+  customerCredit(customerId: ID!): CommandResult!
+  myCredit: CommandResult!
+  dayCloseSummary(locationId: ID, businessDate: String): CommandResult!
 }
 
 union AuthenticatedItem = User
