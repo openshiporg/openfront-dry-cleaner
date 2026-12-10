@@ -6,17 +6,17 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 |---|---|---|---|
 | Data model, access rules | 5.1 to 5.8 | 61 lists, role flags, location filter | Built. Generic writes to state and money lists refused (tested) |
 | First-run setup | P22 | `setupStatus`, `starterCatalog`, `runOnboarding` | Built, tested |
-| Customers | 5.5 | `findCustomers`, `saveCustomer`, `customerDetail`, `mergeCustomers` | Built. `saveCustomer` tested; merge not yet tested |
+| Customers | 5.5 | `findCustomers`, `saveCustomer`, `customerDetail`, `mergeCustomers` | Built, tested (merge moves orders, credit and payments to the kept customer) |
 | Pricing | 4.1 to 4.4 | `priceQuote`, `posCatalog` | Built, tested (11 unit tests, quote equals order) |
-| Counter order | 3.1 | `createCounterOrder`, `detailOrder`, `amendOrder`, `setOrderHold`, `cancelOrder`, `reassignOrderCustomer` | Built. Create, quick drop, detail, amend, cancel tested; hold and reassign not yet tested |
-| Ready and pickup | 3.1 | `startProcessing`, `markReady`, `setRack`, `releaseOrder`, `reopenOrder`, `readyOrdersForCustomer` | Built, tested (order-tracking mode) |
+| Counter order | 3.1 | `createCounterOrder`, `detailOrder`, `amendOrder`, `setOrderHold`, `cancelOrder`, `reassignOrderCustomer` | Built, tested |
+| Ready and pickup | 3.1 | `startProcessing`, `markReady`, `setRack`, `releaseOrder`, `reopenOrder`, `readyOrdersForCustomer` | Built, tested in order-tracking and garment-tracking mode |
 | Counter payments | 3.5 | `recordPayment` (cash, check, external card, bank transfer, account credit) | Built, tested (replay, concurrency, part payment) |
 | Manager approval | 3 | `approveWithPin`, `setMyPin`, `setStaffPin` | Built, tested for price override and release |
 | Lists and detail | P3, P4 | `findOrders`, `orderDetail`, `reprint` | Built, tested |
-| Printing | 7.2 | `GET /api/print/ticket/<id>`, `/tags/<id>`, `/receipt/<paymentId>` | Built. Ticket tested; tags and receipt not yet tested |
-| Files | 5.9 | `GET /api/files/order-photo/<id>` | Route built; no upload command yet |
+| Printing | 7.2 | `GET /api/print/ticket/<id>`, `/tags/<id>`, `/receipt/<paymentId>` | Built, tested (who may open each page) |
+| Files | 5.9 | `addOrderPhoto`, `removeOrderPhoto`, `GET /api/files/order-photo/<id>` | Built, tested |
 | Messages | 6.3 | SMTP and Twilio adapters, `NotificationLog`, templates | Send path built; `order_received`, `total_confirmed`, `ready` and `receipt` are wired. No live send done yet |
-| Garment tracking, plant | 3.2 | scan, assembly, transfers, outsourcing, alterations | Not built |
+| Garment tracking, plant | 3.2 | See "Plant (milestone 4)" below | Built, tested. `reportIssue` (missing piece, damage) comes with issues in milestone 6; `markReady` already blocks on a missing piece |
 | Delivery, lockers | 3.3 | routes, stops, runs, recurring pickups | Not built |
 | Cards, pay link, refunds | 3.5 | See "Money (milestone 3)" below | Built, tested with Stripe answered at the HTTP boundary. Not yet run against Stripe itself (no test key in `.env`) |
 | Credit, promo codes | 4.2 | `customerCredit`, `myCredit`, `adjustCredit`, `sellCredit`, `buyCredit`; `promoCode` on the order input | Built, tested |
@@ -87,3 +87,34 @@ Promo codes (P2, P21): `PromoCode` is a settings list with generic CRUD (`create
 Routes: `POST /api/payment-webhooks/stripe` (raw body, `stripe-signature`; `pp_stripe` works too), `POST /api/jobs/run` (bearer `JOBS_SECRET`, or an owner's session cookie).
 
 Names beyond the dossier 5.9 list (none collides with a Keystone-generated name): `retryCardCharge`, `settleRefund`, `findPayments`, `paymentDetail`, `customerCredit`, `removeSavedCard` (the staff form of `removeMyCard`).
+
+## Plant (milestone 4)
+
+Every operation returns `CommandResult { success, error, data }`; the shapes below are `data`. No M2 or M3 operation was renamed or reshaped.
+
+**Renamed:** the dossier's `updateAlterationTask` is `setAlterationTask`, because Keystone generates `updateAlterationTask` for the list.
+
+A piece code is the ticket number, a dash and a two-digit index (`1042-03`), which is the barcode on the tag. Every command that takes a code also accepts the piece's sewn-in label code, in any letter case.
+
+Piece stages: `tagged, to_plant, at_plant, cleaning, pressing, inspection, assembled, racked, to_store, at_store, released`; side stages `redo` (sent back), `outsourced`, `missing`, `damaged`, `cancelled`.
+
+| Row | Operation | Who | Input | Returns |
+|---|---|---|---|---|
+| P8 | `plantBoard` (query) | `canWorkPlant`, `canManageOrders` or `canViewReports` | `locationId: ID` (omit for every location the person works at) | `{ trackingLevel, locationId, stages: [{ stage, pieces, orders, lateOrders, latePieces }], scanStages, sendBackReasons, totals: { orders, pieces, lateOrders }, late, dueToday, dueTomorrow }`; the three lists hold `{ orderId, ticketNumber, status, customerName, dueAt, isExpress, onHold, needsDetail, hasOpenIssue, pieceCount, bagsIn, location, stages: { <stage>: count } }` |
+| P9 | `scanGarments` (mutation) | `canWorkPlant`, `canManageOrders` or `canDrive` | `stage: String!` (one of `at_plant, cleaning, pressing, inspection, racked, at_store`), `mode: String` (`begin` default, or `complete`), `codes: [String!]!` (up to 200), `locationId: ID` | `{ stage, mode, toStage, locationId, moved, refused, results: [{ code, ok, error, warning, garmentId, orderId, ticketNumber, description, fromStage, toStage, piece }] }`. Each code is answered on its own: `success` is true even when some codes are refused; show `error` (unknown code, wrong stage, on hold) and `warning` ("Skipped from cleaning.", "Already at pressing.") per row. `complete` at `cleaning` moves to `pressing`, at `pressing` to `inspection` and records the presser. The first scan of an order moves it from `received` to `in_process` |
+| P9 | `sendBackGarment` (mutation) | `canWorkPlant` or `canManageOrders` | `code: String!`, `reason: String!` (`stain_remains, press, crease, button, other`), `note: String` (required with `other`) | `{ garmentId, code, orderId, ticketNumber, fromStage, stage: "redo", redoCount, reason }`. The piece returns to the line when it is scanned at a stage again |
+| P10 | `assembleGarment` (mutation) | `canWorkPlant` or `canManageOrders` | `code: String!`, `locationId: ID` | `{ garmentId, code, description, orderId, ticketNumber, slotId, slotNumber, slotLabel, slots: [{ slotId, number, pieceCount }], assembledCount, pieceCount, waiting: [{ code, stage }], orderComplete, replayed, warning, autoReady, ready, readyError }`. Show `slotLabel` large and "`assembledCount` of `pieceCount`". `orderComplete`: "Order complete: bag and rack". `ready` is true when the store setting marked the order ready in the same step; `readyError` says why it did not |
+| P10 | `assemblyBoard` (query) | same | `locationId: ID` | `{ locationId, locationName, slotCount, piecesPerSlot, inUse, waitingAtInspection, slots: [{ slotId, number, label, status, pieceCount, orderId, ticketNumber, customerName, promisedAt, isExpress, orderPieceCount, assembledCount, waiting: [{ code, stage, description }] }] }` (slots in use only) |
+| P10 | `emptyAssemblySlot` (mutation) | same | `slotId: ID` or `number: Int` with `locationId: ID` | `{ slotId, number, status: "empty", piecesReturned }` |
+| P12 | `transferBoard` (query) | `canWorkPlant`, `canManageOrders` or `canDrive` | `locationId: ID` | `{ locationId, locationName, destinations: [{ id, name, code, kind }], batches: [{ id, number, direction, status, bagCountOut, pieceCountOut, …, fromLocation, toLocation, driver, orders: [{ id, ticketNumber, pieceCount, bagsIn }], incoming }], recent, waitingForPlant, waitingForStore }`; the waiting lists hold `{ orderId, ticketNumber, status, pieceCount, bagsIn, promisedAt, isExpress, customerName, toLocation }` |
+| P12 | `createTransfer` (mutation) | same | `orderIds: [ID!]!`, `toLocationId: ID!`, `fromLocationId: ID` | `{ transferId, number, direction, status: "open", orderCount, pieceCount, bagCount }` |
+| P12 | `departTransfer` (mutation) | same | `transferId: ID!`, `pieceCount: Int`, `bagCount: Int`, `driverId: ID` | `{ transferId, number, status: "in_transit", pieceCount, bagCount }` |
+| P12 | `receiveTransfer` (mutation) | same, at the receiving location | `transferId: ID!`, `pieceCount: Int!`, `bagCount: Int`, `orders: [{ orderId, pieceCount }]`, `note: String` (required when a count differs) | `{ transferId, number, status: "received", pieceCountIn, bagCountIn, discrepancies: [{ orderId?, ticketNumber?, what, expected, counted }] }` |
+| P12 | `cancelTransfer` (mutation) | same, at the sending location | `transferId: ID!`, `orderIds: [ID!]` (omit to drop the whole batch) | `{ transferId, number, removed, orderCount }`; only before it leaves |
+| P13 | `outsourceBoard` (query) | `canWorkPlant` or `canManageOrders` | `includeReturned: Boolean` | `{ vendors: [{ id, name, phone, email, services, typicalDays }], jobs: [{ jobId, status, vendor, sentAt, dueBackAt, returnedAt, overdue, costAmount, vendorReference, note, pieces: [{ garmentId, code, description, out, orderId, ticketNumber, promisedAt }] }] }`. Vendors themselves are kept with the generated `OutsourceVendor` list operations |
+| P13 | `sendOut` (mutation) | same | `codes: [String!]!`, `vendorId: ID!`, `dueBackAt: String` (default: the vendor's usual days), `vendorReference: String`, `note: String` | `{ jobId, vendorId, vendorName, status: "out", dueBackAt, pieces: [{ garmentId, code, orderId }] }` |
+| P13 | `receiveBack` (mutation) | same | `jobId: ID!`, `codes: [String!]` (omit for all), `costAmount: Int`, `note: String` | `{ jobId, status, received, stillOut }`; pieces go to `inspection` |
+| P13 | `alterationQueue` (query) | same | `status: String` (`open` default, `all`, `todo`, `in_progress`, `done`, `cancelled`), `mine: Boolean`, `locationId: ID`, `take: Int` | `{ total, tasks: [{ id, name, detail, priceAmount, status, dueAt, doneAt, overdue, assignedTo, doneBy, vendor, line: { id, name, notes }, orderId, ticketNumber, orderStatus, isExpress, customerName, customerPhone }] }` |
+| P13 | `setAlterationTask` (mutation) | same | `taskId: ID!`, `status: String` (`todo, in_progress, done`), `assignedToId: ID`, `vendorId: ID`, `detail: String`, `dueAt: String` | `{ taskId, status, assignedToId, vendorId, detail, dueAt, doneAt, orderId, ticketNumber, openTasksOnOrder }` |
+| P2, P4 | `addOrderPhoto` (mutation) | `canManageOrders`, `canWorkPlant`, `canDrive` or `canManageIssues` | `orderId: ID!`, `kind: String` (`intake` default, `damage, pickup_proof, delivery_proof, signature, claim`), `garmentId: ID`, `issueId: ID`, `image: Upload!` (GraphQL multipart request; JPEG, PNG, WebP or HEIC, up to 10 MB) | `{ photoId, orderId, kind, garmentId, issueId, contentType, size, url, at }`; `url` is `/api/files/order-photo/<id>` |
+| P4 | `removeOrderPhoto` (mutation) | `canManageOrders` or `canManageIssues` | `photoId: ID!` | `{ photoId, removed: true }`; proof, claim and customer photos are kept |

@@ -8288,6 +8288,19 @@ type Mutation {
   reopenDay(dayCloseId: ID!, reason: String!, approvalToken: String): CommandResult!
   recordDrawerPayout(locationId: ID, amount: Int!, reason: String!, idempotencyKey: String!, approvalToken: String): CommandResult!
   runJobs(names: [String!]): CommandResult!
+  scanGarments(stage: String!, mode: String, codes: [String!]!, locationId: ID): CommandResult!
+  sendBackGarment(code: String!, reason: String!, note: String): CommandResult!
+  assembleGarment(code: String!, locationId: ID): CommandResult!
+  emptyAssemblySlot(slotId: ID, number: Int, locationId: ID): CommandResult!
+  createTransfer(orderIds: [ID!]!, toLocationId: ID!, fromLocationId: ID): CommandResult!
+  departTransfer(transferId: ID!, pieceCount: Int, bagCount: Int, driverId: ID): CommandResult!
+  receiveTransfer(transferId: ID!, pieceCount: Int!, bagCount: Int, orders: [TransferCountInput!], note: String): CommandResult!
+  cancelTransfer(transferId: ID!, orderIds: [ID!]): CommandResult!
+  sendOut(codes: [String!]!, vendorId: ID!, dueBackAt: String, vendorReference: String, note: String): CommandResult!
+  receiveBack(jobId: ID!, codes: [String!], costAmount: Int, note: String): CommandResult!
+  setAlterationTask(taskId: ID!, status: String, assignedToId: ID, vendorId: ID, detail: String, dueAt: String): CommandResult!
+  addOrderPhoto(orderId: ID!, kind: String, garmentId: ID, issueId: ID, image: Upload!): CommandResult!
+  removeOrderPhoto(photoId: ID!): CommandResult!
 }
 
 union UserAuthenticationWithPasswordResult = UserAuthenticationWithPasswordSuccess | UserAuthenticationWithPasswordFailure
@@ -8520,6 +8533,11 @@ type Query {
   customerCredit(customerId: ID!): CommandResult!
   myCredit: CommandResult!
   dayCloseSummary(locationId: ID, businessDate: String): CommandResult!
+  plantBoard(locationId: ID): CommandResult!
+  assemblyBoard(locationId: ID): CommandResult!
+  transferBoard(locationId: ID): CommandResult!
+  outsourceBoard(includeReturned: Boolean): CommandResult!
+  alterationQueue(status: String, mine: Boolean, locationId: ID, take: Int): CommandResult!
 }
 
 union AuthenticatedItem = User
@@ -8865,4 +8883,9 @@ input OnboardingInput {
   tax: OnboardingTaxInput
   turnaround: OnboardingTurnaroundInput
   delivery: OnboardingDeliveryInput
+}
+
+input TransferCountInput {
+  orderId: ID!
+  pieceCount: Int!
 }

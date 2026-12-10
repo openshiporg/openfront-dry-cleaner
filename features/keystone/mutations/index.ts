@@ -6,6 +6,7 @@ import redirectToInit from './redirectToInit'
 import type { Session } from '../access'
 import { counterResolvers, counterTypeDefs } from './counter'
 import { moneyResolvers, moneyTypeDefs } from './money'
+import { plantResolvers, plantTypeDefs } from './plant'
 
 const graphql = String.raw
 
@@ -17,19 +18,22 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
     typeDefs: graphql`
       type CommandResult { success: Boolean!, error: String, data: JSON }
       ${counterTypeDefs.inputs}
+      ${plantTypeDefs.inputs}
       type Query {
         redirectToInit: Boolean
         ${counterTypeDefs.query}
         ${moneyTypeDefs.query}
+        ${plantTypeDefs.query}
       }
       type Mutation {
         ${counterTypeDefs.mutation}
         ${moneyTypeDefs.mutation}
+        ${plantTypeDefs.mutation}
       }
     `,
     resolvers: {
-      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query },
-      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation },
+      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query },
+      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation },
     },
   })
 }
