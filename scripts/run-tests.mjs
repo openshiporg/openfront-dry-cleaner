@@ -23,7 +23,7 @@ if (!name.endsWith('_test')) {
   process.exit(1)
 }
 // The scratch server is shared by many repos: keep this run to a few connections.
-const pooled = /[?&]connection_limit=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}connection_limit=6&pool_timeout=0`
+const pooled = /[?&]connection_limit=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}connection_limit=6&pool_timeout=0&connect_timeout=30`
 // The scratch server is a network hop away (about 0.5 s a statement), so parallel commands queue for longer than the product's defaults allow.
 // Photos the tests upload go to a folder of their own, removed at the end.
 const uploads = mkdtempSync(path.join(tmpdir(), 'dc-uploads-'))

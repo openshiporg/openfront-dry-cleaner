@@ -58,6 +58,8 @@ export default withAuth(
     db: {
       provider: "postgresql",
       url: databaseURL,
+      // Relations are loaded in the same statement as their parent (one round trip per query, not one per relation).
+      extendPrismaSchema: (schema) => schema.replace(/(generator client \{[^}]*?provider\s*=\s*"prisma-client-js")/, '$1\n  previewFeatures = ["relationJoins"]'),
     },
     lists: models,
     storage: { dc_files: fileStorage('file'), dc_images: fileStorage('image') },

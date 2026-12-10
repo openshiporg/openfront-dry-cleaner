@@ -65,7 +65,7 @@ export async function orderDetail(prisma: PrismaClient, session: Session | undef
   const db = guarded(prisma)
   const id = cleanText(input.id, 64), ticket = cleanText(input.ticketNumber, 20).split('-')[0]
   if (!id && !ticket) throw new CommandError('That order was not found.')
-  const order = await db.order.findFirst({ where: { AND: [id ? { id } : { ticketNumber: ticket }, orderScope(session)] }, select: {
+  const [order, settings] = await Promise.all([db.order.findFirst({ where: { AND: [id ? { id } : { ticketNumber: ticket }, orderScope(session)] }, select: {
     ...ORDER_ROW, accountReference: true, priceListName: true, bagsOut: true, hangingCount: true, plantDueAt: true, detailedAt: true, cancelledAt: true, estimateAmount: true, subtotalAmount: true, discountAmount: true, feesAmount: true,
     taxAmount: true, tipAmount: true, refundedAmount: true, taxRateBps: true, taxName: true, pricesIncludeTax: true, taxExempt: true, promoCodeText: true, customerNote: true, staffNote: true, servicesRequested: true, preferencesSnapshot: true,
     postedToAccountAt: true, lockerNumberIn: true, lockerNumberOut: true, releaseOverrideReason: true, pickupRemindersSent: true, noticeSentAt: true, disposition: true, publicToken: true, invoiceId: true, redoOfId: true,
@@ -80,9 +80,8 @@ export async function orderDetail(prisma: PrismaClient, session: Session | undef
     issues: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, kind: true, status: true, description: true, createdAt: true } },
     stops: { orderBy: { date: 'asc' }, take: 20, select: { id: true, kind: true, status: true, date: true, windowStart: true, windowEnd: true, address1: true, postalCode: true } },
     photos: { orderBy: { at: 'asc' }, take: 60, select: { id: true, kind: true, garmentId: true, at: true } },
-  } })
+  } }), getSettings(db)])
   if (!order) throw new CommandError('That order was not found.')
-  const settings = await getSettings(db)
   const s = order.status
   const open = !['completed', 'cancelled', 'disposed'].includes(s)
   const orders = has(session, 'canManageOrders'), money = has(session, 'canTakePayments'), manager = has(session, 'canApproveMoney')
@@ -117,14 +116,15 @@ export async function readyOrdersForCustomer(prisma: PrismaClient, session: Sess
   requireStaff(session, 'canManageOrders', 'canTakePayments')
   const db = guarded(prisma)
   const customerId = cleanText(input.customerId, 64)
-  const customer = await db.customer.findUnique({ where: { id: customerId }, select: { id: true, firstName: true, lastName: true, phone: true, alertNote: true, creditBalanceAmount: true, businessAccount: { select: { id: true, name: true, status: true } } } })
-  if (!customer) throw new CommandError('That customer was not found.')
-  const [ready, inProgress, settings, cards] = await Promise.all([
+  // Independent reads, sent together: the time of one round trip, not five.
+  const [customer, ready, inProgress, settings, cards] = await Promise.all([
+    db.customer.findUnique({ where: { id: customerId }, select: { id: true, firstName: true, lastName: true, phone: true, alertNote: true, creditBalanceAmount: true, businessAccount: { select: { id: true, name: true, status: true } } } }),
     db.order.findMany({ where: { AND: [{ customerId, status: { in: ['ready', 'unclaimed'] } }, orderScope(session)] }, select: { ...ORDER_ROW, bagsOut: true, hangingCount: true, postedToAccountAt: true }, orderBy: { readyAt: 'asc' }, take: 50 }),
     db.order.findMany({ where: { AND: [{ customerId, status: { in: ['pickup_requested', 'locker_dropped', 'picked_up', 'received', 'in_process', 'out_for_delivery'] } }, orderScope(session)] }, select: ORDER_ROW, orderBy: { createdAt: 'desc' }, take: 20 }),
     getSettings(db),
     db.savedCard.findMany({ where: { customerId, status: 'active' }, select: { id: true, brand: true, last4: true, isDefault: true }, take: 3 }),
   ])
+  if (!customer) throw new CommandError('That customer was not found.')
   const dueAmount = ready.reduce((n, o) => n + (o.postedToAccountAt || o.businessAccount ? 0 : Math.max(o.balanceAmount, 0)), 0)
   return { customer, ready, inProgress, dueAmount, cards, acceptedTenders: settings.acceptedTenders, cashRounding: settings.cashRoundingScope === 'cash_only' ? settings.cashRounding : 'none', currencyCode: settings.currencyCode }
 }

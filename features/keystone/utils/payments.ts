@@ -1,7 +1,7 @@
 import type { Order, PrismaClient, StoreSettings } from '@prisma/client'
 
 import type { Session } from '../access'
-import { CommandError, assertAtLocation, cleanText, getSettings, idList, locks, moneyDate, nextNumber, orderEvent, requireKey, requireStaff, roundDiv, transaction, wholeAmount, type Actor, type Tx } from './business'
+import { CommandError, assertAtLocation, cleanText, getSettings, guarded, idList, locks, moneyDate, nextNumber, orderEvent, requireKey, requireStaff, roundDiv, transaction, wholeAmount, type Actor, type Tx } from './business'
 import { writeCredit } from './ledger'
 import { fmtMoney, flush, type Outbox } from './notify'
 import { cashRoundingStep, recalcOrder } from './pricing'
@@ -20,8 +20,9 @@ export type PaymentInput = { orderIds: string[]; tender: string; amount?: number
 const CLOSED = ['cancelled', 'disposed']
 
 /** Orders to be paid together: locked in id order, one customer, nothing on an invoice. */
-export async function payableOrders(tx: Tx, session: Session | undefined, orderIds: string[]) {
-  await locks.orders(tx, orderIds)
+export async function payableOrders(tx: Tx, session: Session | undefined, orderIds: string[], key?: string) {
+  if (key) await locks.keyAndOrders(tx, key, orderIds)
+  else await locks.orders(tx, orderIds)
   const orders = await tx.order.findMany({ where: { id: { in: orderIds } } })
   if (orders.length !== orderIds.length) throw new CommandError('One of those orders was not found.')
   const sorted = orderIds.map((id) => orders.find((o) => o.id === id)!)
@@ -33,6 +34,13 @@ export async function payableOrders(tx: Tx, session: Session | undefined, orderI
   }
   if (new Set(sorted.map((o) => o.customerId)).size > 1) throw new CommandError('Those orders belong to different customers. Take one payment per customer.')
   return sorted
+}
+
+/** The row of the built-in provider never changes once it exists, so its id is looked up once per server process. */
+let manualProvider: string | null = null
+async function manualProviderId(tx: Tx) {
+  if (!manualProvider) manualProvider = (await tx.paymentProvider.findUnique({ where: { code: MANUAL_PROVIDER }, select: { id: true } }))?.id ?? null
+  return manualProvider
 }
 
 export type TakenPayment = { paymentId: string; number: string; amount: number; tender: string; changeDueAmount: number; roundingAmount: number; replayed: boolean; orders: Array<{ orderId: string; ticketNumber: string; paidAmount: number; balanceAmount: number; paymentStatus: string }> }
@@ -79,12 +87,12 @@ export async function takeCounterPayment(tx: Tx, actor: Actor | null, settings: 
   const now = new Date()
   // Lock order: customer before counter.
   if (tender === 'account_credit') await locks.customer(tx, customerId)
-  const provider = await tx.paymentProvider.findUnique({ where: { code: MANUAL_PROVIDER }, select: { id: true } })
+  const providerId = await manualProviderId(tx)
   const number = `P${await nextNumber(tx, 'payment', 100001)}`
   const location = orders[0].currentLocationId ?? orders[0].intakeLocationId
   const paidAt = actor?.session.data.defaultLocation?.id ?? location
   const payment = await tx.payment.create({ data: {
-    number, providerId: provider?.id ?? null, tender, purpose: 'order', status: 'succeeded', amount, roundingAmount, currencyCode: settings.currencyCode, customerId, idempotencyKey: key,
+    number, providerId, tender, purpose: 'order', status: 'succeeded', amount, roundingAmount, currencyCode: settings.currencyCode, customerId, idempotencyKey: key,
     reference: cleanText(input.reference, 120), takenById: actor?.userId ?? null, locationId: paidAt, businessDate: await moneyDate(tx, settings, paidAt, now), capturedAt: now,
   } })
   if (tender === 'account_credit') await writeCredit(tx, { customerId, amount: -amount, kind: 'spend', key: `pay:${payment.id}`, paymentId: payment.id, orderId: orders.length === 1 ? orders[0].id : null, actorId: actor?.userId ?? null, note: `Orders ${orders.map((o) => o.ticketNumber).join(', ')}` })
@@ -111,11 +119,12 @@ export async function recordPayment(prisma: PrismaClient, session: Session | und
   const key = requireKey(input.idempotencyKey)
   const orderIds = idList(input.orderIds)
   const outbox: Outbox = []
+  // Store settings are read before the transaction opens: they are not what the locks protect, and every statement inside keeps the order locked for a round trip.
+  const settings = await getSettings(guarded(prisma))
   const result = await transaction(prisma, async (tx) => {
-    await locks.key(tx, `payment:${key}`)
-    const orders = await payableOrders(tx, session, orderIds)
-    return takeCounterPayment(tx, actor, await getSettings(tx), orders, input, outbox)
+    const orders = await payableOrders(tx, session, orderIds, `payment:${key}`)
+    return takeCounterPayment(tx, actor, settings, orders, input, outbox)
   })
-  await flush(prisma, outbox)
+  await flush(prisma, outbox, settings)
   return result
 }

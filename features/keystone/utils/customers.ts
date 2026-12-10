@@ -134,15 +134,16 @@ export async function customerDetail(prisma: PrismaClient, session: Session | un
   requireStaff(session, 'canManageOrders', 'canManageCustomers', 'canTakePayments', 'canManageDelivery', 'canManageIssues')
   const db = guarded(prisma)
   const id = cleanText(input.id, 64)
-  const customer = await db.customer.findUnique({ where: { id }, select: CUSTOMER_CARD })
-  if (!customer) throw new CommandError('That customer was not found.')
-  const [addresses, cards, orders, credit, issues] = await Promise.all([
+  // Independent reads, sent together: the time of one round trip, not six.
+  const [customer, addresses, cards, orders, credit, issues] = await Promise.all([
+    db.customer.findUnique({ where: { id }, select: CUSTOMER_CARD }),
     db.customerAddress.findMany({ where: { customerId: id }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], take: 10 }),
     db.savedCard.findMany({ where: { customerId: id, status: 'active' }, select: { id: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true }, take: 5 }),
     db.order.findMany({ where: { customerId: id }, select: { id: true, ticketNumber: true, status: true, paymentStatus: true, channel: true, pieceCount: true, totalAmount: true, balanceAmount: true, rackLabel: true, promisedAt: true, readyAt: true, completedAt: true, createdAt: true, needsDetail: true, hasOpenIssue: true }, orderBy: { createdAt: 'desc' }, take: 50 }),
     db.creditEntry.findMany({ where: { customerId: id }, select: { id: true, amount: true, kind: true, note: true, balanceAfterAmount: true, createdAt: true, orderId: true }, orderBy: { createdAt: 'desc' }, take: 50 }),
     db.orderIssue.findMany({ where: { order: { customerId: id } }, select: { id: true, kind: true, status: true, description: true, createdAt: true, order: { select: { id: true, ticketNumber: true } } }, orderBy: { createdAt: 'desc' }, take: 20 }),
   ])
+  if (!customer) throw new CommandError('That customer was not found.')
   return { customer: customerCard(customer), addresses: addresses.map(({ customerId: _c, ...a }) => a), cards, orders, credit, issues }
 }
 

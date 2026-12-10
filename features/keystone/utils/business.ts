@@ -47,9 +47,24 @@ export function transaction<T>(prisma: PrismaClient, work: (tx: Tx) => Promise<T
   return guarded(prisma).$transaction(async (tx) => work(guardKeystonePrismaResults(tx)), { maxWait: limit('TRANSACTION_MAX_WAIT_MS', 30_000), timeout: limit('TRANSACTION_TIMEOUT_MS', 60_000) })
 }
 
-/** Raw SQL: Prisma has no advisory-lock call. Parameters are bound, never interpolated. */
-async function lock(tx: Tx, scope: string, id: string) {
-  await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', scope, id)
+/**
+ * Raw SQL: Prisma has no advisory-lock call. Parameters are bound, never interpolated.
+ * The same statement tells the server to end this transaction by itself if the
+ * app goes away in the middle of it (a crashed or frozen server otherwise keeps
+ * its locks until the connection dies, hours later, and every payment waits
+ * behind it), and to stop waiting for a lock once the app has given up.
+ */
+const lock = (tx: Tx, scope: string, id: string) => lockAll(tx, [[scope, id]])
+
+/** Several locks in one statement, taken in the order given. */
+async function lockAll(tx: Tx, pairs: Array<[scope: string, id: string]>) {
+  if (!pairs.length) return
+  const ms = limit('TRANSACTION_TIMEOUT_MS', 60_000)
+  await tx.$queryRawUnsafe(
+    `WITH limits AS MATERIALIZED (SELECT set_config('idle_in_transaction_session_timeout', $3, true), set_config('lock_timeout', $4, true)),
+          wanted AS MATERIALIZED (SELECT s, i, n FROM limits, unnest($1::text[], $2::text[]) WITH ORDINALITY AS u(s, i, n) ORDER BY n)
+     SELECT count(pg_advisory_xact_lock(hashtext(s), hashtext(i))::text) AS taken FROM (SELECT s, i FROM wanted ORDER BY n) AS ordered`,
+    pairs.map((p) => p[0]), pairs.map((p) => p[1]), String(ms + 15_000), String(ms))
 }
 
 /** Locks are always taken in this order when a command needs several: key, order, customer, account, slot, ..., counter last. */
@@ -57,7 +72,9 @@ export const locks = {
   /** Serialises two submissions carrying the same idempotency key. Always first. */
   key: (tx: Tx, key: string) => lock(tx, 'dc-key', key),
   /** Several orders are locked in id order, so two commands can never wait on each other. */
-  orders: async (tx: Tx, ids: string[]) => { for (const id of [...new Set(ids)].sort()) await lock(tx, 'dc-order', id) },
+  orders: (tx: Tx, ids: string[]) => lockAll(tx, [...new Set(ids)].sort().map((id) => ['dc-order', id])),
+  /** The idempotency key and then the orders, in one statement. */
+  keyAndOrders: (tx: Tx, key: string, ids: string[]) => lockAll(tx, [['dc-key', key], ...[...new Set(ids)].sort().map((id): [string, string] => ['dc-order', id])]),
   order: (tx: Tx, id: string) => lock(tx, 'dc-order', id),
   customer: (tx: Tx, id: string) => lock(tx, 'dc-customer', id),
   account: (tx: Tx, id: string) => lock(tx, 'dc-account', id),
@@ -71,12 +88,13 @@ export const locks = {
 
 /** The next number of a series, gapless: the counter moves in the caller's transaction, under its lock. */
 export async function nextNumber(tx: Tx, name: string, start = 1): Promise<number> {
-  await locks.counter(tx, name)
-  const row = await tx.counter.findUnique({ where: { name } })
-  if (!row) { await tx.counter.create({ data: { name, value: start } }); return start }
-  const value = Math.max(row.value + 1, start)
-  await tx.counter.update({ where: { name }, data: { value } })
-  return value
+  // Raw SQL: one statement that creates or advances the row and returns the number. The row stays locked
+  // until the caller commits, so two callers get consecutive numbers and a rollback gives the number back.
+  const rows = await tx.$queryRawUnsafe<Array<{ value: number }>>(
+    `INSERT INTO "Counter" ("id", "name", "value", "createdAt", "updatedAt") VALUES ($1, $2, $3, now(), now())
+     ON CONFLICT ("name") DO UPDATE SET "value" = GREATEST("Counter"."value" + 1, $3), "updatedAt" = now() RETURNING "value"`,
+    `ctr_${randomBytes(12).toString('hex')}`, name, start)
+  return Number(rows[0].value)
 }
 
 /** The one settings row. A new deployment gets it with the dossier's defaults, so nothing depends on setup having run. */

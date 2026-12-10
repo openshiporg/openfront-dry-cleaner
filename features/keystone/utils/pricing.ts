@@ -177,9 +177,15 @@ export const EMPTY_SNAPSHOT: PricingSnapshot = { weightUnit: 'lb', minimumAmount
  * and writes every money field. The caller holds the `dc-order` lock.
  */
 export async function recalcOrder(tx: Tx, orderId: string) {
-  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, pricingSnapshot: true, taxRateBps: true, pricesIncludeTax: true, taxExempt: true, postedToAccountAt: true, totalAmount: true, paymentStatus: true } })
-  const lines = await tx.orderLine.findMany({ where: { orderId, status: 'active' }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
-  const manualRows = await tx.orderAdjustment.findMany({ where: { orderId, isManual: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
+  // One read for everything the sums need: the order, its lines, its adjustments and the payments against it.
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: {
+    id: true, pricingSnapshot: true, taxRateBps: true, pricesIncludeTax: true, taxExempt: true, postedToAccountAt: true, totalAmount: true, paymentStatus: true,
+    lines: { where: { status: 'active' }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+    adjustments: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+    allocations: { where: { payment: { status: { in: PAID_STATES } } }, select: { amount: true, refundedAmount: true, payment: { select: { amount: true, tipAmount: true } } } },
+  } })
+  const lines = order.lines
+  const manualRows = order.adjustments.filter((a) => a.isManual)
   const totals = computeTotals({
     lines: lines.map((l) => ({ kind: l.kind, quantity: l.quantity, unitPrice: l.unitPrice, weightGrams: l.weightGrams, reweighGrams: l.reweighGrams, minimumWeightGrams: l.minimumWeightGrams, expressSurchargeBps: l.expressSurchargeBps, upcharges: (l.upcharges ?? []) as unknown as UpchargeSnap[], discountAmount: l.discountAmount, taxable: l.taxable })),
     snapshot: asSnapshot(order.pricingSnapshot),
@@ -194,7 +200,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
   }
   const shape = (a: { kind: string; label: string; amount: number; taxable: boolean; taxAmount: number; percentBps: number; sortOrder: number }) => [a.kind, a.label, a.amount, a.taxable, a.taxAmount, a.percentBps, a.sortOrder].join('|')
   const wanted = totals.adjustments.map((a, i) => ({ id: a.id, baseAmount: a.baseAmount, data: { kind: a.kind, label: a.label, amount: a.amount, taxable: a.taxable, taxAmount: a.taxAmount, percentBps: a.percentBps, sortOrder: i } }))
-  const computedRows = await tx.orderAdjustment.findMany({ where: { orderId, isManual: false }, orderBy: { sortOrder: 'asc' } })
+  const computedRows = order.adjustments.filter((a) => !a.isManual)
   const computedWanted = wanted.filter((a) => !a.id)
   if (computedRows.map(shape).join('~') !== computedWanted.map((a) => shape(a.data)).join('~')) {
     if (computedRows.length) await tx.orderAdjustment.deleteMany({ where: { orderId, isManual: false } })
@@ -204,7 +210,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
     const row = manualRows.find((m) => m.id === a.id)
     if (!row || shape(row) !== shape(a.data)) await tx.orderAdjustment.update({ where: { id: a.id }, data: a.data })
   }
-  const allocations = await tx.paymentAllocation.findMany({ where: { orderId, payment: { status: { in: PAID_STATES } } }, select: { amount: true, refundedAmount: true, payment: { select: { amount: true, tipAmount: true } } } })
+  const allocations = order.allocations
   const refundedAmount = allocations.reduce((n, a) => n + a.refundedAmount, 0)
   const paidAmount = allocations.reduce((n, a) => n + a.amount, 0) - refundedAmount
   // A tip sits on the payment; an order shows its share when one payment covered several orders.

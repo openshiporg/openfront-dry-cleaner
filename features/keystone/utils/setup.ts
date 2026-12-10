@@ -240,18 +240,19 @@ export async function setupStatus(prisma: PrismaClient, session: Session | undef
 export async function posCatalog(prisma: PrismaClient, session: Session | undefined, input: { priceListId?: string | null; customerId?: string | null }) {
   requireStaff(session, 'canManageOrders', 'canWorkPlant')
   const db = guarded(prisma)
-  const lists = await db.priceList.findMany({ where: { isActive: true }, select: { id: true, name: true, isDefaultCounter: true, isDefaultDelivery: true }, orderBy: { createdAt: 'asc' }, take: 50 })
-  const customer = input.customerId ? await db.customer.findUnique({ where: { id: cleanText(input.customerId, 64) }, select: { priceListId: true, businessAccount: { select: { priceListId: true } } } }) : null
-  const fallback = lists.find((l) => l.isDefaultCounter) ?? lists[0] ?? null
-  const chosen = lists.find((l) => l.id === (input.priceListId || customer?.businessAccount?.priceListId || customer?.priceListId)) ?? fallback
-  const listIds = [chosen?.id, fallback?.id].filter(Boolean) as string[]
-  const [sections, upcharges, notes, preferences] = await Promise.all([
-    db.serviceSection.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 50, select: { id: true, name: true, kind: true, color: true, taxable: true,
-      products: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 300, select: { id: true, name: true, pricingKind: true, piecesPerUnit: true, minimumWeightGrams: true, icon: true, isOutsourcedByDefault: true, requiresReleaseForm: { select: { title: true, text: true } }, entries: { where: { priceListId: { in: listIds } }, select: { priceListId: true, price: true, expressPrice: true } } } } } }),
+  // Two rounds: everything that does not depend on the chosen price list together, then the products with that list's prices.
+  const [lists, customer, upcharges, notes, preferences] = await Promise.all([
+    db.priceList.findMany({ where: { isActive: true }, select: { id: true, name: true, isDefaultCounter: true, isDefaultDelivery: true }, orderBy: { createdAt: 'asc' }, take: 50 }),
+    input.customerId ? db.customer.findUnique({ where: { id: cleanText(input.customerId, 64) }, select: { priceListId: true, businessAccount: { select: { priceListId: true } } } }) : null,
     db.upcharge.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 100, select: { id: true, name: true, kind: true, amount: true, percentBps: true, sections: { select: { id: true } }, products: { select: { id: true } } } }),
     db.itemNoteOption.findMany({ where: { isActive: true }, orderBy: [{ group: 'asc' }, { sortOrder: 'asc' }], take: 500, select: { id: true, group: true, label: true } }),
     db.preferenceOption.findMany({ where: { isActive: true }, orderBy: [{ group: 'asc' }, { sortOrder: 'asc' }], take: 200, select: { id: true, group: true, label: true, isDefault: true } }),
   ])
+  const fallback = lists.find((l) => l.isDefaultCounter) ?? lists[0] ?? null
+  const chosen = lists.find((l) => l.id === (input.priceListId || customer?.businessAccount?.priceListId || customer?.priceListId)) ?? fallback
+  const listIds = [chosen?.id, fallback?.id].filter(Boolean) as string[]
+  const sections = await db.serviceSection.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 50, select: { id: true, name: true, kind: true, color: true, taxable: true,
+      products: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 300, select: { id: true, name: true, pricingKind: true, piecesPerUnit: true, minimumWeightGrams: true, icon: true, isOutsourcedByDefault: true, requiresReleaseForm: { select: { title: true, text: true } }, entries: { where: { priceListId: { in: listIds } }, select: { priceListId: true, price: true, expressPrice: true } } } } } })
   return {
     priceList: chosen, priceLists: lists,
     sections: sections.map((s) => ({ ...s, products: s.products.map(({ entries, ...p }) => { const e = entries.find((x) => x.priceListId === chosen?.id) ?? entries[0]; return { ...p, price: e?.price ?? null, expressPrice: e?.expressPrice ?? null } }) })),

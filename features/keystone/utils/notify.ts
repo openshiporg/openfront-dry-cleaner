@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client'
+import type { PrismaClient, StoreSettings } from '@prisma/client'
 
 import { emailAdapter, smsAdapter } from '../../integrations/notifications'
 import { siteLink } from '../../shared/site-origin'
@@ -63,11 +63,11 @@ export type NotifyInput = {
  * read it to the customer or copy the link. Called after the command's
  * transaction commits; never throws, so a message can never undo an action.
  */
-export async function notify(prisma: PrismaClient, input: NotifyInput): Promise<void> {
+export async function notify(prisma: PrismaClient, input: NotifyInput, known?: StoreSettings): Promise<void> {
   try {
     const db = guarded(prisma)
     const [settings, customer, row] = await Promise.all([
-      getSettings(db),
+      known ?? getSettings(db),
       input.customerId ? db.customer.findUnique({ where: { id: input.customerId }, select: { firstName: true, phone: true, email: true, smsOptIn: true, emailOptIn: true } }) : null,
       db.messageTemplate.findUnique({ where: { kind: input.kind } }),
     ])
@@ -86,15 +86,16 @@ export async function notify(prisma: PrismaClient, input: NotifyInput): Promise<
     const bodyText = fill((row?.emailBody || base.emailBody).replace(/\n/g, '\u0001'), vars).replace(/\u0001 ?/g, '\n')
     const footer = [settings.name, settings.phone].filter(Boolean).join(' · ')
 
-    await deliver(db, { ...refs, kind: input.kind, channel: 'sms', to: phone, subject: '', body: smsText, link, deliveryKey: `${input.kind}:${input.key}:sms` },
+    const sms = { row: { ...refs, kind: input.kind, channel: 'sms' as const, to: phone, subject: '', body: smsText, link, deliveryKey: `${input.kind}:${input.key}:sms` }, skip:
       !phone ? 'No mobile number on file.' : customer && !input.to && !customer.smsOptIn ? 'The customer has turned text messages off.' : !smsAdapter.isConfigured() ? 'Text messages are not set up on this site (TWILIO_ACCOUNT_SID).' : null,
-      () => smsAdapter.send({ to: phone, text: smsText }))
+      send: () => smsAdapter.send({ to: phone, text: smsText }) }
 
     const html = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:560px">${bodyText.split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}${link ? `<p><a href="${esc(link)}" style="display:inline-block;background:#1f2937;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(input.linkLabel || 'Open')}</a></p>` : ''}${footer ? `<p style="color:#666;font-size:13px">${esc(footer)}</p>` : ''}</div>`
     const text = [bodyText, link ? `${input.linkLabel || 'Open'}: ${link}` : '', footer].filter(Boolean).join('\n\n')
-    await deliver(db, { ...refs, kind: input.kind, channel: 'email', to: email, subject, body: text, link, deliveryKey: `${input.kind}:${input.key}:email` },
+    const mail = { row: { ...refs, kind: input.kind, channel: 'email' as const, to: email, subject, body: text, link, deliveryKey: `${input.kind}:${input.key}:email` }, skip:
       !email ? 'No email address on file.' : customer && !input.to && !customer.emailOptIn ? 'The customer has turned email off.' : !emailAdapter.isConfigured() ? 'Email is not set up on this site (SMTP_HOST).' : null,
-      () => emailAdapter.send({ to: email, subject, text, html, replyTo: settings.email || undefined }))
+      send: () => emailAdapter.send({ to: email, subject, text, html, replyTo: settings.email || undefined }) }
+    await deliver(db, [sms, mail])
   } catch (error) {
     console.error('[dry-cleaner] notification failed', error instanceof Error ? error.message : error)
   }
@@ -102,18 +103,25 @@ export async function notify(prisma: PrismaClient, input: NotifyInput): Promise<
 
 type LogRow = { kind: string; channel: 'sms' | 'email'; to: string; subject: string; body: string; link: string; deliveryKey: string; customerId: string | null; orderId: string | null; stopId: string | null; invoiceId: string | null; claimId: string | null }
 
-/** Claims the log row first (unique `deliveryKey`), then sends, then records the outcome. */
-async function deliver(db: PrismaClient, row: LogRow, skipReason: string | null, send: () => Promise<{ status: 'sent' | 'failed' | 'unknown'; error?: string }>) {
-  const claimed = await db.notificationLog.createMany({ data: [{ ...row, status: skipReason ? 'skipped' : 'unknown', error: skipReason ?? '' }], skipDuplicates: true })
-  if (!claimed.count || skipReason) return
-  const result = await send().catch((error: unknown) => ({ status: 'unknown' as const, error: error instanceof Error ? error.message.slice(0, 300) : 'Send failed' }))
-  await db.notificationLog.update({ where: { deliveryKey: row.deliveryKey }, data: { status: result.status, error: result.error ?? '' } })
+type Delivery = { row: LogRow; skip: string | null; send: () => Promise<{ status: 'sent' | 'failed' | 'unknown'; error?: string }> }
+
+/** Claims the log rows first (unique `deliveryKey`, both channels in one statement), then sends the ones it claimed, then records each outcome. */
+async function deliver(db: PrismaClient, deliveries: Delivery[]) {
+  const claimed = await db.notificationLog.createManyAndReturn({ data: deliveries.map((d) => ({ ...d.row, status: d.skip ? 'skipped' : 'unknown', error: d.skip ?? '' })), skipDuplicates: true, select: { deliveryKey: true } })
+  const mine = new Set(claimed.map((c) => c.deliveryKey))
+  await Promise.all(deliveries.filter((d) => !d.skip && mine.has(d.row.deliveryKey)).map(async (d) => {
+    const result = await d.send().catch((error: unknown) => ({ status: 'unknown' as const, error: error instanceof Error ? error.message.slice(0, 300) : 'Send failed' }))
+    await db.notificationLog.update({ where: { deliveryKey: d.row.deliveryKey }, data: { status: result.status, error: result.error ?? '' } })
+  }))
 }
 
 /** Messages queued by a command while its transaction is open; sent after it commits. */
 export type Outbox = NotifyInput[]
-export async function flush(prisma: PrismaClient, outbox: Outbox) {
-  for (const message of outbox) await notify(prisma, message)
+export async function flush(prisma: PrismaClient, outbox: Outbox, settings?: StoreSettings) {
+  if (!outbox.length) return
+  // The store settings are read once for the whole batch (or handed in by a command that already has them).
+  const known = settings ?? await getSettings(guarded(prisma)).catch(() => undefined)
+  for (const message of outbox) await notify(prisma, message, known)
 }
 
 export const fmtMoney = (amount: number, settings: { currencyCode: string; locale: string }) => money(amount, settings.currencyCode, settings.locale)

@@ -98,3 +98,16 @@ Donors: Tutor (`features/integrations/payment/*`, `utils/payments.ts`, `api/paym
 - **Alteration tasks**: staff start, finish, hand over and re-date; the price changes only through `amendOrder`, and a task is cancelled only by taking its line off the order.
 - **Photos**: the type is read from the bytes (JPEG, PNG, WebP, HEIC), 10 MB and 60 per order; the caller's right to the order is checked before any byte is stored; a refused photo leaves no file. Keystone's disk storage does not create its folder, so the command does. Proof, claim and customer photos cannot be removed.
 - **Not in this milestone**: `reportIssue` for a missing or damaged piece is built with issues (milestone 6). `markReady` already blocks on a missing piece and has the manager's "release short".
+
+## Round trips and stuck transactions (after milestone 4)
+
+The database can be a network hop away, where every statement costs a fixed time (about a third of a second on the scratch database). `tests/dry-cleaner/round-trips.test.ts` holds the reads behind the counter screens to 9 statements and one cash payment to 19 (13 while the order is locked).
+
+- **Relations load in the parent's statement.** The Prisma client is generated with `relationJoins` (added to the generator block through `db.extendPrismaSchema` in `features/keystone/index.ts`; Prisma 6.5.0, Postgres). Without it Prisma sent one statement per relation: `orderDetail` was 18 statements and is 3. No call site changed; a read with nested `select` is one statement.
+- **Independent reads go together** (`Promise.all`) in `orderDetail`, `customerDetail`, `readyOrdersForCustomer` and `posCatalog`. Pure reads take no transaction and no lock. Return shapes are unchanged.
+- **`nextNumber` is one statement** (`INSERT … ON CONFLICT DO UPDATE … RETURNING`, raw SQL because Prisma's upsert cannot express "the larger of value + 1 and the start"). It was a lock, a read and a write. The counter row stays locked until the caller commits, so numbers are still consecutive and a rollback gives the number back.
+- **Locks are taken in one statement** when a command needs several at the start (idempotency key, then orders in id order).
+- **`recalcOrder` reads once** (order, lines, adjustments and payments in one statement; it was five).
+- **`recordPayment` reads the store settings before it opens the transaction**; the built-in payment provider's id is looked up once per server process; the receipt's two log rows (text and email) are claimed in one statement.
+- **A transaction whose app has gone away ends by itself.** The first lock statement of every command sets `idle_in_transaction_session_timeout` (the transaction limit plus 15 seconds) and `lock_timeout` (the transaction limit) for that transaction only. The scratch server has neither set, so a server process that froze in the middle of a command kept its locks until the connection died: seen in a test run, where a frozen run held its locks for 27 minutes and everything behind it waited.
+- **`connect_timeout=30`** on the test runner's connection: a new connection to the scratch database takes about three seconds and the default of five sometimes is not enough.
