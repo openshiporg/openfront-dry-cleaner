@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { read } from '../lib/data'
 import { Page } from '../shell/Page'
-import { Section, label } from '../lib/ui'
+import { Section } from '../lib/ui'
+import { label } from '../lib/format'
 import { PlantTools } from './PlantTools'
 
 export default async function PlantPage({searchParams,area='plant'}:{searchParams:Promise<{locationId?:string}>;area?:string}) {

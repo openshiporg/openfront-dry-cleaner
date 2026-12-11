@@ -14,20 +14,25 @@ export function PlantTools({area,data,outsourced,locationId}:{area:string;data:a
  const vars={locationId}
  const counts=<><Field label="Piece count"><Input name="pieces" type="number" min="0" required/></Field><Field label="Bag count"><Input name="bags" type="number" min="0" defaultValue="0" required/></Field></>
  const note=<Field label="Note"><Input name="note"/></Field>
+ const queue=useRef<string[]>([])
  async function scan(){
-  if(busy.current||!code.trim())return;busy.current=true;setPending(true);setError('');const submitted=code.trim();setCode('')
+  const typed=code.trim();if(!typed)return;setCode('');queue.current.push(typed)
+  if(busy.current)return;busy.current=true;setPending(true);setError('')
+  while(queue.current.length){const submitted=queue.current.shift() as string
   try {
    const r=await runOperation(area==='scan'?'scanGarments':area==='assembly'?'assembleGarment':'orderDetail',area==='scan'?{...vars,stage,mode,codes:[submitted]}:area==='assembly'?{...vars,code:submitted}:{ticketNumber:submitted})
-   if(!r.success){setRows(prev=>[{code:submitted,error:r.error},...prev]);setError(r.error||'Scan refused.');return}
+   if(!r.success){setRows(prev=>[{code:submitted,error:r.error},...prev]);setError(r.error||'Scan refused.');continue}
    if(area==='scan')setRows(prev=>[...r.data.results,...prev].slice(0,200))
    if(area==='assembly'){setLast(r.data);setRows(prev=>[r.data,...prev].slice(0,200));router.refresh()}
    if(area==='rack'){setTickets(prev=>prev.some(t=>t.id===r.data.order.id)?prev:[...prev,r.data.order])}
-  }finally{busy.current=false;setPending(false);input.current?.focus()}
+  }catch{setRows(prev=>[{code:submitted,error:'Connection problem. Scan this piece again.'},...prev])}
+  }
+  busy.current=false;setPending(false);const a=document.activeElement;if(!a||a===document.body||a===input.current)input.current?.focus()
  }
  return <div className="grid min-w-0 gap-4">{error&&<p role="alert" className="rounded border border-destructive p-3">{error}</p>}
  {['scan','assembly','rack'].includes(area)&&<Section title={area==='rack'?'Scan tickets':area==='assembly'?'Scan a piece':'Scan pieces'}>
- {area==='scan'&&<div className="grid gap-3 sm:grid-cols-2"><Field label="Stage"><Choice value={stage} onChange={e=>{setStage(e.target.value);input.current?.focus()}}>{data.scanStages.map((s:string)=><option key={s} value={s}>{label(s)}</option>)}</Choice></Field><Field label="Mode"><Choice value={mode} onChange={e=>{setMode(e.target.value);input.current?.focus()}}><option value="begin">Begin</option><option value="complete">Complete</option></Choice></Field></div>}
- <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void scan()}}><Input ref={input} aria-label={area==='rack'?'Ticket number':'Piece code'} autoFocus autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} onBlur={()=>{if(document.activeElement===document.body)input.current?.focus()}}/><Btn type="submit" disabled={pending}>{pending?'Reading…':'Scan'}</Btn></form>
+ {area==='scan'&&<div className="grid gap-3 sm:grid-cols-2"><Field label="Stage"><Choice value={stage} onChange={e=>{setStage(e.target.value);setTimeout(()=>input.current?.focus(),150)}}>{data.scanStages.map((s:string)=><option key={s} value={s}>{label(s)}</option>)}</Choice></Field><Field label="Mode"><Choice value={mode} onChange={e=>{setMode(e.target.value);setTimeout(()=>input.current?.focus(),150)}}><option value="begin">Begin</option><option value="complete">Complete</option></Choice></Field></div>}
+ <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void scan()}}><Input ref={input} aria-label={area==='rack'?'Ticket number':'Piece code'} autoFocus autoComplete="off" value={code} onChange={e=>setCode(e.target.value)}/><Btn type="submit">{pending?'Reading…':'Scan'}</Btn></form>
  {area==='assembly'&&last&&<div role="status" className="rounded-xl bg-primary p-6 text-primary-foreground"><p>Slot</p><p className="text-7xl font-bold">{last.slotLabel}</p><p className="text-2xl">{last.assembledCount} of {last.pieceCount}</p>{last.orderComplete&&<b>Order complete: bag and rack</b>}{last.ready&&<p>Order marked ready.</p>}{last.readyError&&<p>{last.readyError}</p>}{last.warning&&<p>{last.warning}</p>}</div>}
  {area==='rack'&&<><div className="grid gap-2">{tickets.map(t=><div className="flex justify-between gap-2" key={t.id}><Link href={'/dashboard/platform/orders/'+t.id}>Ticket {t.ticketNumber} · {t.pieceCount} pieces</Link><Btn onClick={()=>setTickets(tickets.filter(x=>x.id!==t.id))}>Remove</Btn></div>)}</div><Field label="Rack label"><Input value={rack} onChange={e=>setRack(e.target.value)}/></Field>{tickets.length>0&&<><ActionForm op="setRack" vars={{orderIds:tickets.map(t=>t.id),rackLabel:rack}} label="Set rack"/><ActionForm op="markReady" vars={{orderIds:tickets.map(t=>t.id),rackLabel:rack}} label="Mark batch ready" after={d=>setResult(d)} toVars={f=>({confirmedPieceCount:number(f,'pieces'),bagsOut:number(f,'bags'),hangingCount:number(f,'hanging')})}>{counts}<Field label="Hanging pieces"><Input name="hanging" type="number" min="0" defaultValue="0"/></Field></ActionForm>{result&&<p role="status">Batch updated. Check each ticket for its ready state.</p>}</>}</>}
  {rows.length>0&&<><p>{rows.filter(r=>!r.error).length} accepted · {rows.filter(r=>r.error).length} refused</p><Btn onClick={()=>{setRows([]);setError('');input.current?.focus()}}>Clear scan list</Btn><ol className="grid gap-2">{rows.map((r,i)=><li key={i} className={'rounded border p-3 text-sm '+(r.error?'border-destructive':'')}><b>{r.code}</b> · {r.error||`${r.description||''} ${label(r.toStage||'assembled')}`}{r.warning&&<p>{r.warning}</p>}</li>)}</ol></>}

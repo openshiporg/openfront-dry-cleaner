@@ -58,6 +58,9 @@ interface SidebarProps {
 export function Sidebar({ adminMeta, user }: SidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const pathname = usePathname()
+  // Radix generates ids that can differ between server and client render; draw the Models group after mount.
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => setMounted(true), [])
 
   const lists = adminMeta?.lists || {}
   const listsArray = Object.values(lists)
@@ -152,7 +155,7 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
         </SidebarGroup>
 
         {/* Models Dropdown - Collapsible */}
-        {dashboardItems.map((dashboardItem) => (
+        {mounted && dashboardItems.map((dashboardItem) => (
         <SidebarGroup key={dashboardItem.title}>
           <SidebarMenu>
             <SidebarGroupLabel>{dashboardItem.title}</SidebarGroupLabel>
