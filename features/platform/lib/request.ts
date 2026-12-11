@@ -27,6 +27,19 @@ const operations: Record<string, [string, string, string]> = {
   reprint: ['mutation', '$orderId: ID!, $what: String!', 'orderId: $orderId, what: $what'],
   approveWithPin: ['mutation', '$pin: String!, $action: String!, $subjectId: ID, $amount: Int, $reason: String', 'pin: $pin, action: $action, subjectId: $subjectId, amount: $amount, reason: $reason'],
 }
+const extra: Record<string, [string, string]> = {
+ plantBoard:['query','locationId: ID'], assemblyBoard:['query','locationId: ID'], transferBoard:['query','locationId: ID'], outsourceBoard:['query','includeReturned: Boolean'], alterationQueue:['query','status: String, locationId: ID'],
+ scanGarments:['mutation','stage: String!, mode: String, codes: [String!]!, locationId: ID'], sendBackGarment:['mutation','code: String!, reason: String!, note: String'], assembleGarment:['mutation','code: String!, locationId: ID'], emptyAssemblySlot:['mutation','slotId: ID'],
+ createTransfer:['mutation','orderIds: [ID!]!, toLocationId: ID!, fromLocationId: ID'], departTransfer:['mutation','transferId: ID!, pieceCount: Int, bagCount: Int'], receiveTransfer:['mutation','transferId: ID!, pieceCount: Int!, bagCount: Int, note: String'], cancelTransfer:['mutation','transferId: ID!'],
+ sendOut:['mutation','codes: [String!]!, vendorId: ID!, dueBackAt: String, vendorReference: String, note: String'], receiveBack:['mutation','jobId: ID!, costAmount: Int, note: String'], setAlterationTask:['mutation','taskId: ID!, status: String, detail: String, dueAt: String'],
+ startCounterCheckout:['mutation','orderIds: [ID!]!'], chargeCardOnFile:['mutation','orderIds: [ID!]!, cardId: ID, idempotencyKey: String!'], retryCardCharge:['mutation','paymentId: ID!'], settlePayment:['mutation','paymentId: ID!'], paymentDetail:['query','id: ID!'], refundPayment:['mutation','paymentId: ID!, amount: Int!, reason: String!, method: String, orderId: ID, idempotencyKey: String!, approvalToken: String'], settleRefund:['mutation','refundId: ID!'],
+ removeOrderPhoto:['mutation','photoId: ID!'], startCardSetup:['mutation','customerId: ID, returnPath: String'], confirmCardSetup:['mutation','setupId: String!, customerId: ID'], removeSavedCard:['mutation','cardId: ID!, customerId: ID!'], customerCredit:['query','customerId: ID!'], sellCredit:['mutation','customerId: ID!, amount: Int!, tender: String!, reference: String, idempotencyKey: String!'], adjustCredit:['mutation','customerId: ID!, amount: Int!, kind: String, reason: String!, idempotencyKey: String!, approvalToken: String'],
+ dayCloseSummary:['query','locationId: ID, businessDate: String'], closeDay:['mutation','locationId: ID, businessDate: String, countedCashAmount: Int!, note: String'], reopenDay:['mutation','dayCloseId: ID!, reason: String!, approvalToken: String'], recordDrawerPayout:['mutation','locationId: ID, amount: Int!, reason: String!, idempotencyKey: String!, approvalToken: String'],
+}
+for(const [name,[kind,args]] of Object.entries(extra)) {
+ const fields=args.split(', ').filter(Boolean).map(a=>a.split(': '))
+ operations[name]=[kind,fields.map(([n,t])=>`$${n}: ${t}`).join(', '),fields.map(([n])=>`${n}: $${n}`).join(', ')]
+}
 export function documentFor(op: string) {
   const spec = operations[op]
   if (!spec) throw new Error('Unknown operation.')

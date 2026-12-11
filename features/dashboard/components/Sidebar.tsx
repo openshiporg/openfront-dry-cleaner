@@ -137,12 +137,18 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
               ['Orders', '/dashboard/platform/orders'],
               ['Pickup / checkout', '/dashboard/platform/checkout'],
               ['Customers', '/dashboard/platform/customers'],
+              ['Day close', '/dashboard/platform/dayclose'],
               ['Setup', '/dashboard/platform/setup'],
               ['Catalog', '/dashboard/products'],
               ['Locations', '/dashboard/locations'],
               ['Store settings', '/dashboard/store-settings'],
             ].map(([title, href]) => <SidebarMenuItem key={href}><SidebarMenuButton asChild isActive={isLinkActive(href)}><Link href={href} onClick={() => setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}
           </SidebarMenu>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Plant</SidebarGroupLabel>
+          <SidebarMenu>{[['Plant board','plant'],['Scan','scan'],['Assembly','assembly'],['Rack','rack'],['Transfers','transfers'],['Alterations and outsourced','alterations']].map(([title,path])=><SidebarMenuItem key={path}><SidebarMenuButton asChild isActive={isLinkActive('/dashboard/platform/'+path)}><Link href={'/dashboard/platform/'+path} onClick={()=>setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
         </SidebarGroup>
 
         {/* Models Dropdown - Collapsible */}
