@@ -8,5 +8,5 @@ export default async function CheckoutPage({searchParams}:{searchParams:Promise<
     p.orderId?read('orderDetail',{id:p.orderId}):null,
     read('setupStatus'),
   ])
-  return <Page title="Pickup / checkout" settings={settings.data||{}} error={r?.error||order?.error}><Checkout initial={r?.data} prepay={order?.data?.actions.takePayment?order.data.order:null}/></Page>
+  return <Page title="Pickup / checkout" settings={settings.data||{}} error={r?.error||order?.error}><Checkout connected={Boolean(settings.data?.cardPayments)} initial={r?.data} prepay={order?.data?.actions.takePayment?order.data.order:null}/></Page>
 }
