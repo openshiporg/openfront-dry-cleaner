@@ -96,7 +96,7 @@ export function ScanScreen({ data, locationId }: { data: any; locationId?: strin
             note: String(form.get('note')),
           })}
         >
-          <Field label="Piece code">
+          <Field label="Piece to send back">
             <Input name="code" required autoComplete="off" />
           </Field>
           <Field label="Reason">
