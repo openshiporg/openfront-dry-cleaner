@@ -137,7 +137,7 @@ export function OrderMoney({ order: o }: { order: any }) {
                 variables: {
                   orderId: o.id,
                   kind: f.get('kind'),
-                  garmentId: f.get('garmentId') || null,
+                  garmentId: ['', '__default'].includes(String(f.get('garmentId') || '')) ? null : f.get('garmentId'),
                   image: null,
                 },
               }),
