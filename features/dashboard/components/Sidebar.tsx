@@ -154,6 +154,16 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
           <SidebarMenu>{[['Plant board','plant'],['Scan','scan'],['Assembly','assembly'],['Rack','rack'],['Transfers','transfers'],['Alterations and outsourced','alterations']].map(([title,path])=><SidebarMenuItem key={path}><SidebarMenuButton asChild isActive={isLinkActive('/dashboard/platform/'+path)}><Link href={'/dashboard/platform/'+path} onClick={()=>setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
         </SidebarGroup>
 
+        <SidebarGroup>
+          <SidebarGroupLabel>Delivery</SidebarGroupLabel>
+          <SidebarMenu>{[['Delivery board','delivery'],['My run','driver'],['Unclaimed','unclaimed']].map(([title,path])=><SidebarMenuItem key={path}><SidebarMenuButton asChild isActive={isLinkActive('/dashboard/platform/'+path)}><Link href={'/dashboard/platform/'+path} onClick={()=>setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Accounts and reports</SidebarGroupLabel>
+          <SidebarMenu>{[['Accounts','accounts'],['Issues and claims','issues'],['Reports','reports']].map(([title,path])=><SidebarMenuItem key={path}><SidebarMenuButton asChild isActive={isLinkActive('/dashboard/platform/'+path)}><Link href={'/dashboard/platform/'+path} onClick={()=>setOpenMobile(false)}><span>{title}</span></Link></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
+        </SidebarGroup>
+
         {/* Models Dropdown - Collapsible */}
         {mounted && dashboardItems.map((dashboardItem) => (
         <SidebarGroup key={dashboardItem.title}>

@@ -6,6 +6,8 @@ import { money as formatMoney, label, count } from '../lib/format'
 import { Status } from '../lib/ui'
 import { OrderControls } from './OrderControls'
 import { OrderMoney } from './OrderMoney'
+import { OrderIssues } from '../accounts/OrderIssues'
+import { BookDelivery } from '../delivery/BookDelivery'
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const r = await read('orderDetail', { id })
@@ -78,6 +80,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         ))}
       </Section>
       <OrderMoney order={o} />
+      {['ready', 'unclaimed'].includes(o.status) && !o.stops.some((s: any) => s.kind === 'delivery' && ['scheduled', 'assigned', 'en_route', 'arrived'].includes(s.status)) && <BookDelivery orderId={o.id} customerId={o.customer.id} />}
       {o.stops.length > 0 && (
         <Section title="Stops">
           {o.stops.map((s: any) => (
@@ -87,6 +90,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ))}
         </Section>
       )}
+      <OrderIssues data={r.data} />
       {o.issues.length > 0 && (
         <Section title="Issues">
           {o.issues.map((i: any) => (
