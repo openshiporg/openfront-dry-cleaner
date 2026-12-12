@@ -145,13 +145,13 @@ export function Unclaimed({
         <div className="grid gap-3">
           {data.orders.map((o: any) => (
             <div key={o.orderId} className="grid gap-2 rounded-md border p-3 text-sm">
-              <p className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Link className="font-semibold underline" href={'/dashboard/platform/orders/' + o.orderId}>
                   Ticket {o.ticketNumber}
                 </Link>
                 <Status value={o.status} />
                 <span>{o.daysReady} days since ready</span>
-              </p>
+              </div>
               <p>
                 <Link className="underline" href={'/dashboard/platform/customers/' + o.customerId}>
                   {o.customerName}

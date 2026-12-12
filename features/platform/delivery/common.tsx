@@ -70,7 +70,7 @@ export function StopSummary({ stop }: { stop: any }) {
   const who = stop.customer ? `${stop.customer.firstName} ${stop.customer.lastName}`.trim() : stop.contactName
   return (
     <div className="min-w-0 break-words text-sm">
-      <p className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <b>{stop.kind === 'pickup' ? 'Pickup' : 'Delivery'}</b>
         <Status value={stop.status} />
         {stop.order && (
@@ -79,7 +79,7 @@ export function StopSummary({ stop }: { stop: any }) {
           </Link>
         )}
         <span>{windowText(stop)}</span>
-      </p>
+      </div>
       <p>
         {who} · {stop.contactPhone}
       </p>
@@ -156,13 +156,14 @@ export function SlotPicker({
         text: `${dayLabel(d.date)} ${s.startTime} to ${s.endTime} (${s.left} left)`,
       })),
   )
+  const fieldId = 'slot-' + name.replace(/\W+/g, '-')
   return (
     <div className="grid min-w-0 gap-2">
-      <label className="text-sm font-medium" htmlFor={'slot-' + name}>
+      <label className="text-sm font-medium" htmlFor={fieldId}>
         {name}
       </label>
       <Sel
-        id={'slot-' + name}
+        id={fieldId}
         value={value}
         disabled={state.loading || !options.length}
         onChange={(e) => {

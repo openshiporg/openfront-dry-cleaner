@@ -17,14 +17,14 @@ function RecurringRow({ r }: { r: any }) {
     act('saveRecurringPickup', { input: { customerId: r.customer.id, status } }, { done })
   return (
     <div className="grid gap-2 rounded-md border p-3 text-sm">
-      <p className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <b>
           {r.customer.firstName} {r.customer.lastName}
         </b>
         <Status value={r.status} />
         <span>{label(r.frequency)}</span>
         <span>next {dayLabel(r.nextDate)}</span>
-      </p>
+      </div>
       <p>
         {r.route?.name} · pickup {r.slot?.startTime} to {r.slot?.endTime}
         {r.autoDeliverySlot ? ` · delivery ${r.autoDeliverySlot.startTime} to ${r.autoDeliverySlot.endTime}` : ''}
