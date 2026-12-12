@@ -5,6 +5,7 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
   ChevronsUpDown,
@@ -44,6 +45,10 @@ interface UserProfileClientProps {
 
 export function UserProfileClient({ user }: UserProfileClientProps) {
   const { isMobile } = useSidebar();
+  // Radix builds menu ids that differ between server and client render, so the
+  // menu wrapper is added after mount. The button looks the same before that.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const initials = user.name
     ? user.name
@@ -53,29 +58,39 @@ export function UserProfileClient({ user }: UserProfileClientProps) {
         .toUpperCase()
     : user.email.slice(0, 2).toUpperCase();
 
+  const trigger = (
+    <SidebarMenuButton
+      size="lg"
+      className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:!justify-center"
+    >
+      <Avatar className="h-8 w-8 rounded-lg group-data-[collapsible=icon]:h-6 group-data-[collapsible=icon]:w-6">
+        <AvatarFallback className="bg-muted/80 border rounded-lg">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+        <span className="truncate font-semibold">
+          {user.name || "User"}
+        </span>
+        <span className="truncate text-xs">{user.email}</span>
+      </div>
+      <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
+    </SidebarMenuButton>
+  );
+
+  if (!mounted) {
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>{trigger}</SidebarMenuItem>
+      </SidebarMenu>
+    );
+  }
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:!justify-center"
-            >
-              <Avatar className="h-8 w-8 rounded-lg group-data-[collapsible=icon]:h-6 group-data-[collapsible=icon]:w-6">
-                <AvatarFallback className="bg-muted/80 border rounded-lg">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-semibold">
-                  {user.name || "User"}
-                </span>
-                <span className="truncate text-xs">{user.email}</span>
-              </div>
-              <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
             side={isMobile ? "bottom" : "right"}
