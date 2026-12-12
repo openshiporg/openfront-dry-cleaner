@@ -12,7 +12,7 @@ import { autoChargeReady } from './settlement'
 /** Stages that count as "this piece is done and with its order". */
 export const DONE_STAGES = ['assembled', 'racked', 'to_store', 'at_store']
 /** Pieces that are not coming back with the order. */
-const ABSENT = ['cancelled', 'missing']
+export const ABSENT = ['cancelled', 'missing']
 
 async function lockOrders(tx: Tx, session: Session | undefined, orderIds: string[]) {
   await locks.orders(tx, orderIds)
@@ -24,7 +24,7 @@ async function lockOrders(tx: Tx, session: Session | undefined, orderIds: string
 }
 
 /** Moves a set of garments to one stage and writes one event per piece. */
-async function moveGarments(tx: Tx, orderId: string, where: { stage?: { in?: string[]; notIn?: string[] } }, to: string, mode: string, actor: Actor, reason = '') {
+export async function moveGarments(tx: Tx, orderId: string, where: { stage?: { in?: string[]; notIn?: string[] } }, to: string, mode: string, actor: Actor, reason = '') {
   const garments = await tx.garment.findMany({ where: { orderId, ...where }, select: { id: true, stage: true, locationId: true } })
   const moving = garments.filter((g) => g.stage !== to)
   if (!moving.length) return 0
@@ -112,6 +112,9 @@ export async function markReady(prisma: PrismaClient, session: Session | undefin
   await flush(prisma, outbox)
   // Charge on ready (store setting): after the order is ready, never part of it. A failed charge leaves the order ready with a pay link.
   await autoChargeReady(prisma, result.orders.map((o) => o.orderId))
+  // Delivery and locker orders: the trip back is booked when the store books deliveries itself. Loaded here because delivery builds on this file.
+  const { scheduleReadyDeliveries } = await import('./delivery')
+  await scheduleReadyDeliveries(prisma, result.orders.map((o) => o.orderId))
   return result
 }
 

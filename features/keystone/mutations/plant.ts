@@ -30,7 +30,7 @@ export const plantTypeDefs = {
     sendOut(codes: [String!]!, vendorId: ID!, dueBackAt: String, vendorReference: String, note: String): CommandResult!
     receiveBack(jobId: ID!, codes: [String!], costAmount: Int, note: String): CommandResult!
     setAlterationTask(taskId: ID!, status: String, assignedToId: ID, vendorId: ID, detail: String, dueAt: String): CommandResult!
-    addOrderPhoto(orderId: ID!, kind: String, garmentId: ID, issueId: ID, image: Upload!): CommandResult!
+    addOrderPhoto(orderId: ID!, kind: String, garmentId: ID, issueId: ID, stopId: ID, image: Upload!): CommandResult!
     removeOrderPhoto(photoId: ID!): CommandResult!
   `,
 }

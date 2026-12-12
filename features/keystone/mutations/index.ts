@@ -7,6 +7,7 @@ import type { Session } from '../access'
 import { counterResolvers, counterTypeDefs } from './counter'
 import { moneyResolvers, moneyTypeDefs } from './money'
 import { plantResolvers, plantTypeDefs } from './plant'
+import { deliveryResolvers, deliveryTypeDefs } from './delivery'
 
 const graphql = String.raw
 
@@ -19,21 +20,24 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       type CommandResult { success: Boolean!, error: String, data: JSON }
       ${counterTypeDefs.inputs}
       ${plantTypeDefs.inputs}
+      ${deliveryTypeDefs.inputs}
       type Query {
         redirectToInit: Boolean
         ${counterTypeDefs.query}
         ${moneyTypeDefs.query}
         ${plantTypeDefs.query}
+        ${deliveryTypeDefs.query}
       }
       type Mutation {
         ${counterTypeDefs.mutation}
         ${moneyTypeDefs.mutation}
         ${plantTypeDefs.mutation}
+        ${deliveryTypeDefs.mutation}
       }
     `,
     resolvers: {
-      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query },
-      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation },
+      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query, ...deliveryResolvers.Query },
+      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation, ...deliveryResolvers.Mutation },
     },
   })
 }

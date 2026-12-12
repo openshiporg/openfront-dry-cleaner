@@ -17,13 +17,13 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 | Files | 5.9 | `addOrderPhoto`, `removeOrderPhoto`, `GET /api/files/order-photo/<id>` | Built, tested |
 | Messages | 6.3 | SMTP and Twilio adapters, `NotificationLog`, templates | Send path built; `order_received`, `total_confirmed`, `ready` and `receipt` are wired. No live send done yet |
 | Garment tracking, plant | 3.2 | See "Plant (milestone 4)" below | Built, tested. `reportIssue` (missing piece, damage) comes with issues in milestone 6; `markReady` already blocks on a missing piece |
-| Delivery, lockers | 3.3 | routes, stops, runs, recurring pickups | Not built |
+| Delivery, lockers | 3.3 | See "Delivery (milestone 5)" below | Built, tested (invariant 5 included). Locker orders and customer-side booking come with the customer commands |
 | Cards, pay link, refunds | 3.5 | See "Money (milestone 3)" below | Built, tested with Stripe answered at the HTTP boundary. Not yet run against Stripe itself (no test key in `.env`) |
 | Credit, promo codes | 4.2 | `customerCredit`, `myCredit`, `adjustCredit`, `sellCredit`, `buyCredit`; `promoCode` on the order input | Built, tested |
 | Business accounts, invoices | 3.4 | | Not built |
 | Issues, redo, claims | 3.6 | | Not built |
 | Day close, payouts | 4.5 | `dayCloseSummary`, `closeDay`, `reopenDay`, `recordDrawerPayout` | Built, tested |
-| Jobs | 5.9 | `runJobs`, `POST /api/jobs/run` (jobs `settle_payments`, `retry_charges`) | Built, tested. Reminder, unclaimed and recurring-pickup jobs come with their milestones |
+| Jobs | 5.9 | `runJobs`, `POST /api/jobs/run` (jobs `settle_payments`, `retry_charges`, `recurring_pickups`) | Built, tested. Reminder and unclaimed jobs come with their milestones |
 | Unclaimed, reports | 4.5 | | Not built |
 | Customer and public commands | 5.9 | `my*`, `public*`, `trackOrder` | Not built |
 
@@ -118,3 +118,32 @@ Piece stages: `tagged, to_plant, at_plant, cleaning, pressing, inspection, assem
 | P13 | `setAlterationTask` (mutation) | same | `taskId: ID!`, `status: String` (`todo, in_progress, done`), `assignedToId: ID`, `vendorId: ID`, `detail: String`, `dueAt: String` | `{ taskId, status, assignedToId, vendorId, detail, dueAt, doneAt, orderId, ticketNumber, openTasksOnOrder }` |
 | P2, P4 | `addOrderPhoto` (mutation) | `canManageOrders`, `canWorkPlant`, `canDrive` or `canManageIssues` | `orderId: ID!`, `kind: String` (`intake` default, `damage, pickup_proof, delivery_proof, signature, claim`), `garmentId: ID`, `issueId: ID`, `image: Upload!` (GraphQL multipart request; JPEG, PNG, WebP or HEIC, up to 10 MB) | `{ photoId, orderId, kind, garmentId, issueId, contentType, size, url, at }`; `url` is `/api/files/order-photo/<id>` |
 | P4 | `removeOrderPhoto` (mutation) | `canManageOrders` or `canManageIssues` | `photoId: ID!` | `{ photoId, removed: true }`; proof, claim and customer photos are kept |
+
+## Delivery (milestone 5)
+
+Every operation returns `CommandResult { success, error, data }`; shapes below are `data`. No earlier operation was renamed or reshaped. `addOrderPhoto` gained an optional `stopId: ID` (proof photos of a stop; kinds `pickup_proof`, `delivery_proof`, `signature`). Dates are `YYYY-MM-DD` in the store's time zone. Stop status: `scheduled, assigned, en_route, arrived, completed, failed, cancelled`; every change writes a `StopEvent`.
+
+A **stop card** is `{ stopId, orderId, kind, source, status, date, windowStart, windowEnd, contactName, contactPhone, address1, address2, city, region, postalCode, instructions, leaveAtDoorOk, lockerSiteId, lockerNumber, routeId, slotId, runId, sequence, driverId, bagCount, pieceCount, leftAt, failReason, failNote, proofNote, rescheduledFromId, recurringId, arrivedAt, completedAt }`.
+
+| Row | Operation | Who | Input | Returns |
+|---|---|---|---|---|
+| S1 | `checkServiceArea` (query) | public | `postalCode` | `{ postalCode, served, route: {routeId, name, deliveryFeeAmount, deliveryFeeFreeOverAmount, minimumAmount} \| null, currencyCode, counter: {name, address1, ..., phone, hours} \| null }` (`counter` when not served) |
+| S3, P14 | `availableSlots` (query) | public | `postalCode` or `routeId`, `kind` (`pickup`/`delivery`), `fromDate`, `days`; for delivery `pickupSlotId`+`pickupDate`, or `orderId`/`token` (windows before pickup plus minimum turnaround are left out) | `{ served, route, kind, days: [{date, weekday, slots: [{slotId, startTime, endTime, left, full}]}], earliest }` |
+| P14 | `deliveryBoard` (query) | `canManageDelivery`, `canManageOrders`, `canDrive` | `date`, `routeId` | `{ date, routes, drivers, runs: [{runId, route, driver, status, counts, stops}], unassigned, cancelled, counts, toUnload }`; a board stop is a stop card plus `photoCount`, `order`, `customer`, `lockerSite` |
+| P15 | `myRun` (query) | `canDrive` | `date` | `{ date, driverId, currencyCode, acceptedTenders, runs, stops, next, toUnload }` |
+| P14 | `recurringSchedules` (query) | delivery desk | `status`, `take` | `{ recurring: [recurring card + customer] }` |
+| P14 | `createPickupForCustomer` (mutation) | delivery desk | `input: { customerId, addressId or address, slotId, date, deliverySlotId, deliveryDate, lockerSiteId, lockerNumber, servicesRequested, bagCount, isExpress, customerNote, instructions, idempotencyKey! }` | `{ orderId, ticketNumber, status, channel, publicToken, trackPath, pickup: stop card, delivery: stop card or null, replayed }` |
+| P14 | `scheduleDelivery` | delivery desk | `orderId`, `slotId`, `date`, `addressId` or `lockerSiteId` | stop card |
+| P14 | `assignStops` | delivery desk | `stopIds` (in order), `runId` or (`routeId`, `date`, `driverId`) | `{ runId, routeId, date, driverId, status, stopIds }` |
+| P14 | `unassignStops` | delivery desk | `stopIds` | `{ stopIds }` |
+| P14, P15 | `reorderRun` | desk, or the run's driver | `runId`, `stopIds` | `{ runId, stopIds }` |
+| P15 | `startRun` | driver, desk | `runId` | `{ runId, status, started, notReady: [ticket] }`; deliveries go `out_for_delivery` |
+| P15 | `startStop` | driver, desk | `stopId`, `notify` (default true: "driver on the way") | stop card + `orderStatus` |
+| P15 | `completeStop` | driver, desk | `input: { stopId, bagCount (pickup, at least 1), pieceCount, note, leftAt (`handed, door, concierge`), lockerNumber and lockerCode (to a locker), payment (cash or check taken at the door, as `recordPayment`), chargeCard, idempotencyKey }` | `{ stop, orderId, ticketNumber, orderStatus, balanceAmount, paymentStatus, payment, replayed }`; pickup: order `picked_up`; delivery: pieces `released`, order `completed` |
+| P15 | `failStop` | driver, desk | `stopId`, `reason` (`not_home, nothing_out, no_access, refused, other` needs `note`), `note` | `{ stop, orderId, orderStatus, feeAmount, replayed }`; `nothing_out` on a pickup adds `nothingOutFeeAmount` once; the customer gets a rebook link |
+| P14 | `rescheduleStop` | delivery desk | `stopId`, `slotId`, `date` | `{ stop, replacedStopId }`; a failed stop stays failed, the new stop has `rescheduledFromId` |
+| P14 | `cancelStop` | delivery desk | `stopId`, `reason` | `{ stopId, status, orderId, orderStatus, orderNeedsStop }`; frees the place |
+| P14, P15 | `receiveAtLocation` | counter, plant, driver | `orderIds`, `locationId` | `{ locationId, orders: [{orderId, ticketNumber, status, needsDetail, bagsIn, promisedAt}] }`; `picked_up` to `received`, then `detailOrder` |
+| P14 | `saveRecurringPickup` | delivery desk | `input: { customerId, addressId, slotId, frequency (`weekly, biweekly, every_4_weeks`), startDate, autoDeliverySlotId, servicesRequested, bagCount, note, status }` | recurring card |
+
+Job `recurring_pickups` (in `runJobs` and `POST /api/jobs/run`): the day before each repeat pickup its order and stop are booked (a place is taken in the window like any booking), the customer is told with a skip link; a full or closed day is left out and the schedule moves on. After `markReady`, a locker order gets its trip back to the locker, and a delivery order gets the next open window when `customerPicksDeliverySlot` is off.

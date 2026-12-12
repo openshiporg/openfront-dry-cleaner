@@ -79,6 +79,8 @@ export const locks = {
   customer: (tx: Tx, id: string) => lock(tx, 'dc-customer', id),
   account: (tx: Tx, id: string) => lock(tx, 'dc-account', id),
   slot: (tx: Tx, slotId: string, date: string) => lock(tx, 'dc-slot', `${slotId}:${date}`),
+  /** Several route windows at once (a pickup and its delivery), sorted, so two bookings can never wait on each other. */
+  slots: (tx: Tx, pairs: Array<[slotId: string, date: string]>) => lockAll(tx, [...new Set(pairs.map((p) => `${p[0]}:${p[1]}`))].sort().map((id): [string, string] => ['dc-slot', id])),
   assembly: (tx: Tx, locationId: string) => lock(tx, 'dc-assembly', locationId),
   payment: (tx: Tx, id: string) => lock(tx, 'dc-payment', id),
   claim: (tx: Tx, id: string) => lock(tx, 'dc-claim', id),

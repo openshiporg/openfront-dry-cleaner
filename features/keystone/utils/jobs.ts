@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client'
 import { has, type Session } from '../access'
 import { CommandError, guarded } from './business'
 import { cardsOn } from './cards'
+import { generateRecurringPickups } from './delivery'
 import { settleRefundsOf } from './refunds'
 import { retryCharge, settlePaymentById } from './settlement'
 
@@ -34,6 +35,10 @@ const JOBS: Record<string, (prisma: PrismaClient) => Promise<JobResult>> = {
     let paid = 0
     for (const p of due) { const s = await retryCharge(prisma, p.id).catch(() => null); if (s?.status === 'succeeded') paid++ }
     return { retried: due.length, paid }
+  },
+  /** Repeat pickups: books tomorrow's and tells the customer, with a link to skip. */
+  async recurring_pickups(prisma): Promise<JobResult> {
+    return generateRecurringPickups(prisma)
   },
 }
 

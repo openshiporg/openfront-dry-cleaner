@@ -54,7 +54,7 @@ export async function readUpload(file: IncomingFile | Promise<IncomingFile> | nu
   return Buffer.concat(chunks)
 }
 
-export type PhotoInput = { orderId: string; kind?: string | null; garmentId?: string | null; issueId?: string | null; image: IncomingFile | Promise<IncomingFile> | Buffer }
+export type PhotoInput = { orderId: string; kind?: string | null; garmentId?: string | null; issueId?: string | null; stopId?: string | null; image: IncomingFile | Promise<IncomingFile> | Buffer }
 
 /** Add a photo to an order, optionally to one of its pieces or issues. */
 export async function addOrderPhoto(prisma: PrismaClient, session: Session | undefined, input: PhotoInput, files: FileStore) {
@@ -81,9 +81,11 @@ export async function addOrderPhoto(prisma: PrismaClient, session: Session | und
       if (garmentId && !(await tx.garment.count({ where: { id: garmentId, orderId: order.id } }))) throw new CommandError('That piece is not on this order.')
       const issueId = cleanText(input.issueId, 64) || null
       if (issueId && !(await tx.orderIssue.count({ where: { id: issueId, orderId: order.id } }))) throw new CommandError('That issue is not on this order.')
-      const photo = await tx.orderPhoto.create({ data: { orderId: order.id, garmentId, issueId, kind, image_filename: stored.filename, image_filesize: stored.filesize, contentType: type.contentType, takenById: actor.userId, byCustomer: false } })
+      const stopId = cleanText(input.stopId, 64) || null
+      if (stopId && !(await tx.deliveryStop.count({ where: { id: stopId, orderId: order.id } }))) throw new CommandError('That stop is not for this order.')
+      const photo = await tx.orderPhoto.create({ data: { orderId: order.id, garmentId, issueId, stopId, kind, image_filename: stored.filename, image_filesize: stored.filesize, contentType: type.contentType, takenById: actor.userId, byCustomer: false } })
       await orderEvent(tx, { orderId: order.id, kind: 'note', summary: `Photo added (${kind.replace(/_/g, ' ')})`, actorId: actor.userId, data: { photoId: photo.id, garmentId } })
-      return { photoId: photo.id, orderId: order.id, kind, garmentId, issueId, contentType: type.contentType, size: stored.filesize, url: `/api/files/order-photo/${photo.id}`, at: photo.at }
+      return { photoId: photo.id, orderId: order.id, kind, garmentId, issueId, stopId, contentType: type.contentType, size: stored.filesize, url: `/api/files/order-photo/${photo.id}`, at: photo.at }
     })
   } catch (error) {
     // The row was not written, so the stored bytes belong to nothing: take them away again.

@@ -120,3 +120,12 @@ The database can be a network hop away, where every statement costs a fixed time
 - **Not provable from a test**: typing a card into Stripe's own page. The card is put on the Stripe customer through Stripe's API with its published test cards and the `SavedCard` row is written by the test, so `confirmCardSetup` reading a finished setup page is covered only at the HTTP boundary (`money.test.ts`). `pm_card_chargeDeclined` is refused when attached, so the decline uses `pm_card_chargeCustomerFail`, which attaches and declines when charged.
 - **Not provable locally**: Stripe delivering a webhook (it cannot reach a local address). The signature check is tested with payloads signed the way Stripe signs them; a Stripe-delivered event waits for the live deployment.
 - **Everything created at Stripe carries `metadata.app = openfront-dry-cleaner`** (customers, pay pages, charges, refunds, setup pages), so its objects can be told apart on an account other software also uses.
+
+## Milestone 5 decisions
+- A window's count is read and written under its own advisory lock (`locks.slot`; pickup and delivery windows together with `locks.slots`, sorted, one statement), so two bookings cannot take the last place.
+- A place is taken by every stop of the window that is not cancelled; a failed stop keeps its place on its day (the day has passed) and a rebook is a new stop.
+- A delivery stop cannot be earlier than the pickup (or its completion) plus `minHoursPickupToDelivery`.
+- Starting a run sends out the deliveries whose orders are ready and leaves the others behind (reported in `notReady`); starting one stop by itself refuses an order that is not ready.
+- A delivery completed with an unpaid balance for an account customer posts to the account; otherwise the order completes and the customer gets the pay link. A driver given cash or check takes it in the same command (`payment`).
+- The "nothing out" fee goes on the order once, from `StoreSettings.nothingOutFeeAmount`.
+- Repeat pickups are booked the day before by the job, skip dates are removed once past; one repeat pickup per customer.
