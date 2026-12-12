@@ -1,0 +1,18 @@
+'use client'
+import Link from 'next/link'
+import { createContext, useContext, useEffect, useState } from 'react'
+import { Menu, Shirt, Phone, UserRound, Truck, MapPin } from 'lucide-react'
+import { command, type Store } from '../lib/api'
+import './storefront.css'
+const Context = createContext<Store | null>(null)
+export const useStore = () => useContext(Context)
+export function Notice({ children, error = false }: { children: React.ReactNode; error?: boolean }) { return <div className={`sf-notice ${error ? 'sf-error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div> }
+export function Shell({ children }: { children: React.ReactNode }) {
+  const [store, setStore] = useState<Store | null>(null)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
+  useEffect(() => { command<Store>('publicStore').then(s => { setStore(s); document.title = s.name }).catch(e => setError(e.message)) }, [])
+  return <Context.Provider value={store}><div className="sf"><header className="sf-header"><Link href="/" className="sf-brand"><Shirt aria-hidden/><span>{store?.name || 'Garment care'}<small>{store?.tagline}</small></span></Link><nav aria-label="Main navigation" className={open ? 'sf-nav sf-open' : 'sf-nav'} onClick={() => setOpen(false)}><Link href="/">Home</Link><Link href="/services">Services & prices</Link>{store?.deliveryEnabled && <Link href="/pickup">Pickup & delivery</Link>}<Link href="/about">About</Link><Link href="/contact">Contact</Link><Link href="/track">Track an order</Link></nav><div className="sf-header-actions">{store?.phone && <a href={`tel:${store.phone}`} aria-label="Call us"><Phone size={22}/></a>}<Link href="/account" aria-label="Your account" className="sf-account"><UserRound size={20}/><span>Sign in / Account</span></Link><button className="sf-menu" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Navigation menu"><Menu/></button></div></header>{error && <Notice error>{error}</Notice>}<main>{children}</main><footer className="sf-footer"><div><strong className="sf-serif">{store?.name}</strong><p>{store?.tagline}</p></div><div><Link href="/services">Services & prices</Link><Link href="/track">Track your order</Link><Link href="/account">Your account</Link>{store?.lockersEnabled && <Link href="/lockers">Locker drop-off</Link>}</div><div>{store?.phone && <a href={`tel:${store.phone}`}>{store.phone}</a>}{store?.email && <a href={`mailto:${store.email}`}>{store.email}</a>}<Link href="/contact">Locations & hours</Link></div></footer></div></Context.Provider>
+}
+export function Page({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) { return <section className="sf-page"><p className="sf-eyebrow">{useStore()?.name}</p><h1>{title}</h1>{intro && <p className="sf-intro">{intro}</p>}{children}</section> }
+export function ServiceStrip() { const store = useStore(); return <div className="sf-strip"><span><MapPin/>{store?.locations?.[0]?.city || 'Locations & hours'}</span><span><Truck/>Pickup & delivery</span><span><Shirt/>Garment care</span></div> }
