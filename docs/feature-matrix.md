@@ -14,6 +14,7 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 | Manager approval | 3 | `approveWithPin`, `setMyPin`, `setStaffPin` | Built, tested for price override and release |
 | Lists and detail | P3, P4 | `findOrders`, `orderDetail`, `reprint` | Built, tested |
 | Printing | 7.2 | `GET /api/print/ticket/<id>`, `/tags/<id>`, `/receipt/<paymentId>` | Built, tested (who may open each page) |
+| Store logo and hero | S1 | `setStoreImage`, `removeStoreImage`, `GET /api/files/store-logo/logo`, `GET /api/files/store-hero/hero`, `publicStore.logoUrl` / `heroImageUrl` | Built, tested |
 | Files | 5.9 | `addOrderPhoto`, `removeOrderPhoto`, `GET /api/files/order-photo/<id>` | Built, tested |
 | Messages | 6.3 | SMTP and Twilio adapters, `NotificationLog`, templates | Send path built; `order_received`, `total_confirmed`, `ready` and `receipt` are wired. No live send done yet |
 | Garment tracking, plant | 3.2 | See "Plant (milestone 4)" below | Built, tested. `reportIssue` (missing piece, damage) comes with issues in milestone 6; `markReady` already blocks on a missing piece |
@@ -117,6 +118,8 @@ Piece stages: `tagged, to_plant, at_plant, cleaning, pressing, inspection, assem
 | P13 | `alterationQueue` (query) | same | `status: String` (`open` default, `all`, `todo`, `in_progress`, `done`, `cancelled`), `mine: Boolean`, `locationId: ID`, `take: Int` | `{ total, tasks: [{ id, name, detail, priceAmount, status, dueAt, doneAt, overdue, assignedTo, doneBy, vendor, line: { id, name, notes }, orderId, ticketNumber, orderStatus, isExpress, customerName, customerPhone }] }` |
 | P13 | `setAlterationTask` (mutation) | same | `taskId: ID!`, `status: String` (`todo, in_progress, done`), `assignedToId: ID`, `vendorId: ID`, `detail: String`, `dueAt: String` | `{ taskId, status, assignedToId, vendorId, detail, dueAt, doneAt, orderId, ticketNumber, openTasksOnOrder }` |
 | P2, P4 | `addOrderPhoto` (mutation) | `canManageOrders`, `canWorkPlant`, `canDrive` or `canManageIssues` | `orderId: ID!`, `kind: String` (`intake` default, `damage, pickup_proof, delivery_proof, signature, claim`), `garmentId: ID`, `issueId: ID`, `image: Upload!` (GraphQL multipart request; JPEG, PNG, WebP or HEIC, up to 10 MB) | `{ photoId, orderId, kind, garmentId, issueId, contentType, size, url, at }`; `url` is `/api/files/order-photo/<id>` |
+| P1 | `setStoreImage` (mutation) | `canManageSettings` | `kind: String!` (`logo` or `hero`), `image: Upload!` (JPEG, PNG, WebP; logo 2 MB, hero 8 MB, type read from the bytes) | `{ kind, url, contentType, size, width, height }`; replaces and deletes the old file |
+| P1 | `removeStoreImage` (mutation) | `canManageSettings` | `kind: String!` | `{ kind, removed, url }`; `url` is the shipped default for the hero after removal, `null` for the logo |
 | P4 | `removeOrderPhoto` (mutation) | `canManageOrders` or `canManageIssues` | `photoId: ID!` | `{ photoId, removed: true }`; proof, claim and customer photos are kept |
 
 ## Delivery (milestone 5)

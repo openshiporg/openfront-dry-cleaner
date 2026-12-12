@@ -166,6 +166,7 @@ export async function runOnboarding(prisma: PrismaClient, session: Session | und
       name, phone, email, website: cleanText(input.business.website, 200), timezone, currencyCode, countryCode, locale: cleanText(input.business.locale, 12) || settings.locale, weightUnit,
       trackingLevel, standardTurnaroundDays: standardDays, cutoffTime, expressTurnaroundHours: wholeNumber(t.expressHours ?? 24, 'Express hours', 1, 240), turnaroundSkipWeekdays: closedWeekdays,
       pricesIncludeTax: Boolean(input.tax?.pricesIncludeTax), deliveryEnabled: Boolean(delivery), ...(delivery ? { deliveryFeeAmount: wholeAmount(delivery.feeAmount ?? 0, 'Delivery fee'), deliveryMinimumAmount: wholeAmount(delivery.minimumAmount ?? settings.deliveryMinimumAmount, 'Delivery minimum') } : {}),
+      heroDefaultFile: settings.heroDefaultFile || DEFAULT_HERO_FILE,
       heroHeadline: settings.heroHeadline || `${name}: dry cleaning and laundry`, setupCompletedAt: new Date().toISOString(),
       hours: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, closedWeekdays.includes(d) ? null : { open: '07:00', close: '19:00' }])),
     } })
@@ -223,6 +224,9 @@ export async function runOnboarding(prisma: PrismaClient, session: Session | und
 }
 
 /** What the dashboard needs to decide between Setup and Today, and what to render (no card buttons without a card provider). */
+/** The hero picture that ships with the product (`public/`). Onboarding stores its name; an upload replaces it, removing the upload brings it back. */
+export const DEFAULT_HERO_FILE = 'dry-cleaner-hero.jpg'
+
 export async function setupStatus(prisma: PrismaClient, session: Session | undefined) {
   requireStaff(session)
   const db = guarded(prisma)

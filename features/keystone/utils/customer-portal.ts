@@ -38,7 +38,7 @@ export async function publicStore(prisma: PrismaClient) {
     name: s.name, tagline: s.tagline, phone: s.phone, email: s.email, website: s.website, heroHeadline: s.heroHeadline, heroSubhead: s.heroSubhead, servicesBlurb: s.servicesBlurb, hours: s.hours, termsText: s.termsText, claimPolicyText: s.claimPolicyText,
     currencyCode: s.currencyCode, countryCode: s.countryCode, timezone: s.timezone, deliveryEnabled: s.deliveryEnabled, lockersEnabled: s.lockersEnabled, showPricesPublicly: s.showPricesPublicly, cardPayments: cards, tipsEnabled: s.tipsEnabled,
     requireCardForPickup: s.requireCardForPickup && cards, pickupLeadHours: s.pickupLeadHours, minHoursPickupToDelivery: s.minHoursPickupToDelivery, customerCancelCutoffHours: s.customerCancelCutoffHours, customerRescheduleCutoffHours: s.customerRescheduleCutoffHours,
-    customerPicksDeliverySlot: s.customerPicksDeliverySlot, logoUrl: s.logo_id ? '/api/files/store-logo/logo' : null, locations, services,
+    customerPicksDeliverySlot: s.customerPicksDeliverySlot, logoUrl: s.logo_id ? '/api/files/store-logo/logo' : null, heroImageUrl: s.heroImage_id || s.heroDefaultFile ? '/api/files/store-hero/hero' : null, locations, services,
   }
 }
 

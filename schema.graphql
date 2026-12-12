@@ -662,6 +662,8 @@ type StoreSettings {
   name: String
   tagline: String
   logo: ImageFieldOutput
+  heroImage: ImageFieldOutput
+  heroDefaultFile: String
   phone: String
   email: String
   website: String
@@ -759,6 +761,7 @@ input StoreSettingsWhereInput {
   id: IDFilter
   name: StringFilter
   tagline: StringFilter
+  heroDefaultFile: StringFilter
   phone: StringFilter
   email: StringFilter
   website: StringFilter
@@ -838,6 +841,7 @@ input StoreSettingsOrderByInput {
   id: OrderDirection
   name: OrderDirection
   tagline: OrderDirection
+  heroDefaultFile: OrderDirection
   phone: OrderDirection
   email: OrderDirection
   website: OrderDirection
@@ -906,6 +910,8 @@ input StoreSettingsUpdateInput {
   name: String
   tagline: String
   logo: ImageFieldInput
+  heroImage: ImageFieldInput
+  heroDefaultFile: String
   phone: String
   email: String
   website: String
@@ -992,6 +998,8 @@ input StoreSettingsCreateInput {
   name: String
   tagline: String
   logo: ImageFieldInput
+  heroImage: ImageFieldInput
+  heroDefaultFile: String
   phone: String
   email: String
   website: String
@@ -8250,6 +8258,8 @@ type Mutation {
   sendUserPasswordResetLink(email: String!): Boolean!
   redeemUserPasswordResetToken(email: String!, token: String!, password: String!): RedeemUserPasswordResetTokenResult
   runOnboarding(input: OnboardingInput!): CommandResult!
+  setStoreImage(kind: String!, image: Upload!): CommandResult!
+  removeStoreImage(kind: String!): CommandResult!
   saveCustomer(input: CustomerInput!): CommandResult!
   mergeCustomers(keepId: ID!, mergeId: ID!, approvalToken: String): CommandResult!
   createCounterOrder(input: OrderDraftInput!): CommandResult!

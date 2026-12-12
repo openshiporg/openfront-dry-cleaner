@@ -20,6 +20,8 @@ export const StoreSettings = list({
     name: text({ defaultValue: '' }),
     tagline: text(),
     logo: image({ storage: 'dc_images' }),
+    heroImage: image({ storage: 'dc_images' }),
+    heroDefaultFile: text({ ...fieldKit.commandOnly, ui: { ...fieldKit.commandOnly.ui, description: 'File in /public shown as the storefront hero while no hero image is uploaded. Set by onboarding.' } }),
     phone: text(),
     email: text(),
     website: text(),

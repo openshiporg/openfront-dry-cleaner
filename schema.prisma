@@ -154,6 +154,12 @@ model StoreSettings {
   logo_width                     Int?
   logo_height                    Int?
   logo_extension                 String?
+  heroImage_id                   String?
+  heroImage_filesize             Int?
+  heroImage_width                Int?
+  heroImage_height               Int?
+  heroImage_extension            String?
+  heroDefaultFile                String   @default("")
   phone                          String   @default("")
   email                          String   @default("")
   website                        String   @default("")

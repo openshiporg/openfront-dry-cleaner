@@ -19,21 +19,36 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', p
  * location, to the signed-in customer who owns the order, or with the order's
  * public token. Local storage streams from disk; S3 redirects to a signed URL.
  */
-/** The business logo: public by design (it is on the storefront), served from the image storage. */
-async function serveLogo() {
+/**
+ * The business logo and hero picture: public by design (they are on the storefront), served from the image
+ * storage. With no uploaded hero the shipped default in `public/` (named by `heroDefaultFile`, set by onboarding)
+ * is served from the same URL, so the storefront has one address to use.
+ */
+async function serveStoreImage(kind: 'logo' | 'hero') {
   const db = guarded(keystoneContext.prisma as PrismaClient)
-  const settings = await db.storeSettings.findUnique({ where: { id: 1 }, select: { logo_id: true, logo_extension: true } })
-  if (!settings?.logo_id || !settings.logo_extension) return notFound()
-  const filename = `${settings.logo_id}.${settings.logo_extension}`
-  if (fileStorage('image').kind === 's3') return Response.redirect(await keystoneContext.sudo().images('dc_images').getUrl(settings.logo_id, settings.logo_extension as never), 302)
-  const file = path.join(uploadDir('image'), filename)
+  const s = (await db.storeSettings.findUnique({ where: { id: 1 } })) as Record<string, any> | null
+  const field = kind === 'hero' ? 'heroImage' : 'logo'
+  const id = s?.[`${field}_id`] as string | null, ext = s?.[`${field}_extension`] as string | null
+  const headers = (type: string, size: number) => ({ 'content-type': type, 'content-length': String(size), 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' })
+  if (id && ext) {
+    if (fileStorage('image').kind === 's3') return Response.redirect(await keystoneContext.sudo().images('dc_images').getUrl(id, ext as never), 302)
+    const file = path.join(uploadDir('image'), `${id}.${ext}`)
+    const info = await stat(file).catch(() => null)
+    if (!info?.isFile()) return notFound()
+    return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: headers(TYPES[ext.toLowerCase()] ?? 'application/octet-stream', info.size) })
+  }
+  // The default is a plain file name chosen by onboarding; anything with a path in it is refused.
+  const fallback = kind === 'hero' ? String(s?.heroDefaultFile ?? '') : ''
+  if (!/^[a-z0-9][a-z0-9._-]*\.(jpg|jpeg|png|webp)$/i.test(fallback)) return notFound()
+  const file = path.join(process.cwd(), 'public', fallback)
   const info = await stat(file).catch(() => null)
   if (!info?.isFile()) return notFound()
-  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { 'content-type': TYPES[settings.logo_extension.toLowerCase()] ?? 'application/octet-stream', 'content-length': String(info.size), 'cache-control': 'public, max-age=300' } })
+  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: headers(TYPES[fallback.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream', info.size) })
 }
 
 export async function serveFile(request: Request, kind: string, id: string) {
-  if (kind === 'store-logo') return serveLogo()
+  if (kind === 'store-logo') return serveStoreImage('logo')
+  if (kind === 'store-hero') return serveStoreImage('hero')
   if (kind !== 'order-photo' || !/^[a-z0-9-]{8,64}$/i.test(id)) return notFound()
   const session = await sessionFor(request).catch(() => undefined)
   const token = new URL(request.url).searchParams.get('token') || ''

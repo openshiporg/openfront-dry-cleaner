@@ -140,3 +140,5 @@ The database can be a network hop away, where every statement costs a fixed time
 - Unclaimed (D18): the job only reminds and moves `ready` to `unclaimed`; disposal is a manager's command and needs the written notice and the waiting period.
 - Reports read records only; the period is limited to 400 days.
 - Double submit: `claimCustomerAccount`, address, preference, recurring saves and card setup are harmless repeats; `cancelMyOrder` refuses the second call; `buyCredit` and `payByToken`/invoice pay pages reuse the open pending payment.
+
+- **Store logo and hero:** `StoreSettings.logo` and `heroImage` are Keystone image fields in `dc_images` (UPLOAD_DIR or S3). `heroDefaultFile` (command-only, set by `runOnboarding` to `dry-cleaner-hero.jpg`) names a file in `public/`; `/api/files/store-hero/hero` serves the upload, else that file, else 404, so the storefront has one URL. Removing an upload brings the default back. No env var. Changes only through `setStoreImage` / `removeStoreImage` (settings permission), each audited.

@@ -5,6 +5,7 @@ import * as customers from '../utils/customers'
 import * as orders from '../utils/orders'
 import * as payments from '../utils/payments'
 import * as setup from '../utils/setup'
+import * as storeImages from '../utils/store-images'
 import * as views from '../utils/views'
 import * as workflow from '../utils/workflow'
 
@@ -46,6 +47,8 @@ export const counterTypeDefs = {
   `,
   mutation: `
     runOnboarding(input: OnboardingInput!): CommandResult!
+    setStoreImage(kind: String!, image: Upload!): CommandResult!
+    removeStoreImage(kind: String!): CommandResult!
     saveCustomer(input: CustomerInput!): CommandResult!
     mergeCustomers(keepId: ID!, mergeId: ID!, approvalToken: String): CommandResult!
     createCounterOrder(input: OrderDraftInput!): CommandResult!
@@ -85,6 +88,8 @@ export const counterResolvers = {
   },
   Mutation: {
     runOnboarding: q(setup.runOnboarding, input),
+    setStoreImage: (_: unknown, args: A, ctx: Ctx) => run(() => storeImages.setStoreImage(ctx.prisma, ctx.session, args as never, ctx.sudo().images('dc_images'))),
+    removeStoreImage: (_: unknown, args: A, ctx: Ctx) => run(() => storeImages.removeStoreImage(ctx.prisma, ctx.session, args as never, ctx.sudo().images('dc_images'))),
     saveCustomer: q(customers.saveCustomer, input),
     mergeCustomers: q(customers.mergeCustomers),
     createCounterOrder: q(orders.createCounterOrder, input),
