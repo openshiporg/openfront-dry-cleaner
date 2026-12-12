@@ -29,12 +29,10 @@ const GUEST_LIMIT = 10
 /** S1: what the shop does, where it is, when it is open. Public. */
 export async function publicStore(prisma: PrismaClient) {
   const db = guarded(prisma)
-  const [s, locations, cards, sections] = await Promise.all([
+  const [s, cards, locations] = await Promise.all([
     getSettings(db), cardsOn(db),
     db.location.findMany({ where: { isActive: true, kind: { not: 'plant' } }, orderBy: { createdAt: 'asc' }, take: 20, select: { id: true, name: true, address1: true, address2: true, city: true, region: true, postalCode: true, phone: true, hours: true } }),
-    Promise.resolve(null),
   ])
-  void sections
   const services = await db.serviceSection.findMany({ where: { isActive: true, showOnStorefront: true }, orderBy: { sortOrder: 'asc' }, take: 30, select: { name: true, slug: true, kind: true } })
   return {
     name: s.name, tagline: s.tagline, phone: s.phone, email: s.email, website: s.website, heroHeadline: s.heroHeadline, heroSubhead: s.heroSubhead, servicesBlurb: s.servicesBlurb, hours: s.hours, termsText: s.termsText, claimPolicyText: s.claimPolicyText,
