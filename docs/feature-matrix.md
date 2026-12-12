@@ -20,12 +20,12 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 | Delivery, lockers | 3.3 | See "Delivery (milestone 5)" below | Built, tested (invariant 5 included). Locker orders and customer-side booking come with the customer commands |
 | Cards, pay link, refunds | 3.5 | See "Money (milestone 3)" below | Built, tested with Stripe answered at the HTTP boundary. Not yet run against Stripe itself (no test key in `.env`) |
 | Credit, promo codes | 4.2 | `customerCredit`, `myCredit`, `adjustCredit`, `sellCredit`, `buyCredit`; `promoCode` on the order input | Built, tested |
-| Business accounts, invoices | 3.4 | | Not built |
-| Issues, redo, claims | 3.6 | | Not built |
+| Business accounts, invoices | 3.4 | See "Accounts, issues, claims, unclaimed, reports" below | Built, tested (invariants 4 and 8) |
+| Issues, redo, claims | 3.6 | See below | Built, tested |
 | Day close, payouts | 4.5 | `dayCloseSummary`, `closeDay`, `reopenDay`, `recordDrawerPayout` | Built, tested |
 | Jobs | 5.9 | `runJobs`, `POST /api/jobs/run` (jobs `settle_payments`, `retry_charges`, `recurring_pickups`) | Built, tested. Reminder and unclaimed jobs come with their milestones |
-| Unclaimed, reports | 4.5 | | Not built |
-| Customer and public commands | 5.9 | See "Customer and public commands" below | Built, tested (invariant 9 included). Invoice, claim and account-portal commands (S13 `publicClaim`/`acceptClaimOffer`/`reportProblem`, S14) come with milestone 6 |
+| Unclaimed, reports | 4.5 | See below | Built, tested |
+| Customer and public commands | 5.9 | See "Customer and public commands" below | Built, tested (invariant 9 included). Invoice, claim and account-portal commands (S13, S14) are in the milestone 6 section |
 
 ## Dossier 5.10 invariants
 
@@ -80,7 +80,7 @@ Shared shapes:
 | P19 | `closeDay` (mutation) | staff, `canCloseDay` | `locationId: ID`, `businessDate: String`, `countedCashAmount: Int!`, `note: String` | `{ dayCloseId, businessDate, status, expectedCashAmount, countedCashAmount, overShortAmount, expected }` |
 | P19 | `reopenDay` (mutation) | staff, `canCloseDay`; manager or `approvalToken` (`reopen_day`) | `dayCloseId: ID!`, `reason: String!`, `approvalToken: String` | `{ dayCloseId, businessDate, status }` |
 | P19 | `recordDrawerPayout` (mutation) | staff; manager or `approvalToken` (`drawer_payout`) | `locationId: ID`, `amount: Int!`, `reason: String!`, `idempotencyKey: String!`, `approvalToken: String` | `{ payoutId, amount, businessDate, replayed }` |
-| P21 | `runJobs` (mutation) | owner (`canManageSettings`) | `names: [String!]` (default all: `settle_payments`, `retry_charges`) | `{ jobs: [{ name, ran, result, error }] }` |
+| P21 | `runJobs` (mutation) | owner (`canManageSettings`) | `names: [String!]` (default all: `settle_payments`, `retry_charges`, `recurring_pickups`, `account_statements`, `overdue_invoices`, `unclaimed_orders`) | `{ jobs: [{ name, ran, result, error }] }` |
 
 Promo codes (P2, P21): `PromoCode` is a settings list with generic CRUD (`createPromoCode` and so on, `canManageCatalog`); a code is used by passing `promoCode` in `priceQuote` / `createCounterOrder` / `amendOrder` input, and shows as an adjustment of kind `promo`.
 
@@ -171,7 +171,7 @@ Sign in is Keystone's `authenticateUserWithPassword(email, password)`; sign out 
 | S5 | `scheduleMyDelivery` (mutation) | signed in | `orderId!, slotId!, date!, addressId` | stop card; only when `customerPicksDeliverySlot` |
 | S5 | `rescheduleMyStop` (mutation) | signed in | `stopId!, slotId!, date!` | `{ stop, replacedStopId }`; refused inside `customerRescheduleCutoffHours` unless the stop failed |
 | S5 | `cancelMyOrder` (mutation) | signed in | `orderId!, reason` | `{ orderId, status }`; only before collection and the cancel cutoff |
-| S5, S13 | `reportProblem` | | | milestone 6 |
+| S5, S13 | `reportProblem` | | | see milestone 6 below |
 | S6 | `payMyOrders` | signed in | see Money (milestone 3) | same |
 | S7 | `myOrders` (query) | signed in | `filter` (`open, ready, past, all`), `skip`, `take` | `{ filter, total, skip, take, creditBalanceAmount, dueAmount, dueOrders, orders: [{orderId, ticketNumber, status, channel, paymentStatus, pieceCount, bagsIn, needsDetail, totalAmount, balanceAmount, promisedAt, readyAt, completedAt, createdAt, postedToAccountAt, trackPath}], upcomingStops: [{stopId, orderId, ticketNumber, kind, status, date, windowStart, windowEnd, address1}] }` |
 | S7 | `repeatMyOrder` (mutation) | signed in | `orderId`, `slotId`, `date`, `idempotencyKey!` | same as `requestPickup`. Omitted window: the next open one, preferring the last order's window |
@@ -192,3 +192,35 @@ Sign in is Keystone's `authenticateUserWithPassword(email, password)`; sign out 
 | S15 | `claimCustomerAccount` (mutation) | public | `token!` (a tracking token or customer token from any message), `password!` (8+ characters), `email` (when the record has none) | `{ claimed, email, customerId }`; then `authenticateUserWithPassword` |
 
 `OrderView` = `{ orderId, ticketNumber, kind, channel, status, statusLabel, paymentStatus, isExpress, onHold, bagsIn, pieceCount, promisedAt (null until itemised), readyAt, completedAt, createdAt, detailed, servicesRequested, customerNote, timeline: [{key (collected, received, cleaning, ready, out, done), label, done, current, at}], lines: [{name, quantity, totalAmount, notes}] (after itemising), adjustments: [{kind, label, amount}], totals ({estimateAmount} until itemised, then {subtotalAmount, discountAmount, feesAmount, taxAmount, tipAmount, totalAmount, paidAmount, refundedAmount, balanceAmount}), currencyCode, owes, canPay (owes and cards on), payPath, postedToAccount, stops: [{stopId, kind, source, status, date, windowStart, windowEnd, address, lockerNumber, failReason, leftAt, canChange}], locker: {site, numberIn, numberOut, code (after payment when the store asks), codeAfterPayment} or null, canCancel, canBookDelivery, photos: [{photoId, kind, at, url}] }`. Photo urls need the order token (`?token=`) or the signed-in owner.
+
+
+## Accounts, issues, claims, unclaimed, reports (milestone 6)
+
+Every command returns `CommandResult`. "Manager" is `canApproveMoney`; a lower role sends `approvalToken` from `approveWithPin`. None of these names is generated by Keystone for a list (checked against `schema.graphql` at the previous commit).
+
+| Row | Operation | Who | Input | Returns / rule |
+|---|---|---|---|---|
+| P16 | `accountSummary` (query) | `canManageAccounts`, `canTakePayments`, `canManageOrders` | `accountId!` | `{ account, unbilled: {count, totalAmount, orders}, invoices[], overdueAmount }` |
+| P16 | `buildInvoice` | `canManageAccounts` | `accountId!, through, orderIds, poNumber, note` | draft `InvoiceCard`; collects posted, not-yet-invoiced orders by the account's date basis; from this moment the orders cannot be amended (invariant 8) |
+| P16 | `issueInvoice` | `canManageAccounts` | `invoiceId!, send` | `InvoiceCard` with `invoiceNumber` (`INV1001`+), due date from the account's terms, message to billing email and contacts who may view invoices. Second press: `replayed: true`, nothing new |
+| P16 | `sendInvoice` | `canManageAccounts` | `invoiceId!` | sends again |
+| P16 | `voidInvoice` | `canManageAccounts`; open invoice needs manager or `void_invoice` approval | `invoiceId!, reason!, approvalToken` | frees the orders; refused when any money is on it |
+| P16 | `recordInvoicePayment` | `canManageAccounts`, `canTakePayments` | `invoiceId!, tender! (cash, check, card_external, bank_transfer), amount, reference, idempotencyKey!` | `{ paymentId, invoiceStatus, balanceAmount, replayed }`; account balance falls; orders show paid when the invoice is paid |
+| P16 | `runStatements` | `canManageAccounts` | `accountIds` | invoices and issues one per named account (all active accounts due, when none named) |
+| S14 | `publicInvoice`, `payInvoiceByToken` | public by invoice token | `token!` | invoice and its orders; card pay page for the balance (a second tap reuses the open page) |
+| S14 | `myAccount`, `placeAccountOrder`, `payMyInvoice` | signed-in contact/customer of an account | `placeAccountOrder(input: MyPickupInput!, accountReference, idempotencyKey!)`; `payMyInvoice(invoiceId!)` | account, invoices, orders; a pickup booked against the account (reference required when the account says so); paying needs `canPay` on the contact |
+| P17 | `reportIssue`, `resolveIssue`, `issueList` | `canManageOrders`/`canManageIssues` | see schema | issue card; `hasOpenIssue` kept in step; same report within a day is the same issue |
+| P17 | `createRedoOrder` | `canManageOrders`, `canManageIssues` | `orderId!, garmentIds!, reason!, issueId, idempotencyKey!` | new order `kind=redo`, `redoOfId`, same pieces at no price, express; `redoCount` and `lastRedoReason` set on the originals |
+| P17 | `openClaim`, `investigateClaim`, `claimDetail` | `canManageIssues` | see schema | claim `C1001`+; intake notes and photos beside the statement |
+| P17, D17 | `offerClaimSettlement` | manager | `claimId!, lines![{garmentId, replacementCostAmount, purchasedOn or ageMonths, lifeExpectancyYears, condition, adjustmentPct, amount}], method, waiveOrderCharges` | straight-line figure is stored as a starting point; the manager's percent (default 100) or amount decides; sends `claim_offer` |
+| S13 | `publicClaim`, `acceptClaimOffer`, `rejectClaimOffer` | public by claim token | `token!` | the claim without staff notes; a second tap changes nothing |
+| P17 | `recordClaimAcceptance`, `denyClaim`, `withdrawClaim` | manager / `canManageIssues` | see schema | acceptance in person or by phone; denial sends the reason |
+| P17 | `settleClaim` | `canManageIssues`; non-card methods need manager or `credit_adjust` approval | `claimId!, paymentId (refund_to_payment), reference, approvalToken` | pays once (`claim:<id>` keys the credit/refund/payout; status moves in the same transaction); waives order charges when asked |
+| S5, S13 | `reportProblem` | signed-in customer | `orderId!, kind, text, garmentIds, wantsClaim` | `{ issueId, claimId, claimPath, replayed }`; sends `problem_received` |
+| P18 | `unclaimedAging` (query) | staff | `locationId, minDays` | buckets and orders by days since ready |
+| P18 | `sendUnclaimedNotice` | `canManageOrders`/`canManageIssues` | `orderIds!` | final notice once per order |
+| P18, D18 | `disposeUnclaimedOrder` | manager or `dispose_unclaimed` approval | `orderId!, disposition! (donated, discarded, sold), note, approvalToken` | needs the notice sent and the waiting period passed; never done by a job |
+| P20 | `report` (query) | `canViewReports` | `name! (sales, pieces, on_time, turnaround, redo, pressers, deliveries, receivables, tax), from, to, locationId` | `{ rows, totals, csv, currencyCode }` |
+
+Routes: `GET /api/print/invoice/<id>` (staff, or `?token=<invoice public token>`).
+Jobs: `account_statements`, `overdue_invoices` (one reminder per week), `unclaimed_orders` (reminders on `pickupReminderDays`, `ready` to `unclaimed` after `unclaimedAfterDays`).

@@ -9,6 +9,7 @@ import { moneyResolvers, moneyTypeDefs } from './money'
 import { plantResolvers, plantTypeDefs } from './plant'
 import { customerResolvers, customerTypeDefs, slotsResolvers, slotsTypeDefs } from './customer'
 import { deliveryResolvers, deliveryTypeDefs } from './delivery'
+import { accountsResolvers, accountsTypeDefs } from './accounts'
 
 const graphql = String.raw
 
@@ -23,6 +24,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       ${plantTypeDefs.inputs}
       ${deliveryTypeDefs.inputs}
       ${customerTypeDefs.inputs}
+      ${accountsTypeDefs.inputs}
       type Query {
         redirectToInit: Boolean
         ${counterTypeDefs.query}
@@ -31,6 +33,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         ${deliveryTypeDefs.query}
         ${customerTypeDefs.query}
         ${slotsTypeDefs.query}
+        ${accountsTypeDefs.query}
       }
       type Mutation {
         ${counterTypeDefs.mutation}
@@ -38,11 +41,12 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         ${plantTypeDefs.mutation}
         ${deliveryTypeDefs.mutation}
         ${customerTypeDefs.mutation}
+        ${accountsTypeDefs.mutation}
       }
     `,
     resolvers: {
-      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query, ...deliveryResolvers.Query, ...customerResolvers.Query, ...slotsResolvers.Query },
-      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation, ...deliveryResolvers.Mutation, ...customerResolvers.Mutation },
+      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query, ...deliveryResolvers.Query, ...customerResolvers.Query, ...slotsResolvers.Query, ...accountsResolvers.Query },
+      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation, ...deliveryResolvers.Mutation, ...customerResolvers.Mutation, ...accountsResolvers.Mutation },
     },
   })
 }

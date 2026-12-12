@@ -148,10 +148,45 @@ ${payment.takenBy ? `<div class="small">Taken by ${esc(payment.takenBy.name)}</d
   return page(`Receipt ${payment.number}`, TICKET_CSS, body)
 }
 
+const INVOICE_CSS = `
+.i{max-width:190mm;margin:0 auto;padding:12mm 10mm;font-size:13px;line-height:1.4}
+h1{font-size:22px;margin:0 0 2px}.muted{color:#444}.row{display:flex;justify-content:space-between;gap:12px}
+table{width:100%;border-collapse:collapse;margin:14px 0}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid #bbb}th:last-child,td:last-child{text-align:right}
+.tot{margin-left:auto;width:70mm}.tot .row{padding:2px 0}.tot .b{border-top:2px solid #000;margin-top:4px;padding-top:4px;font-size:15px}
+@page{size:A4;margin:0}`
+
+/** The invoice on paper: staff by login, the account by the invoice's public link token. */
+export async function printInvoice(request: Request, id: string) {
+  const db = guarded(keystoneContext.prisma as PrismaClient)
+  const session = await sessionFor(request).catch(() => undefined)
+  const token = new URL(request.url).searchParams.get('token') || ''
+  const staff = Boolean(session?.itemId && (has(session, 'canManageAccounts') || has(session, 'canTakePayments')))
+  if (!staff && token.length < 20) return notFound()
+  const invoice = await db.invoice.findFirst({
+    where: staff ? { id } : { id, publicToken: token },
+    include: { businessAccount: true, orders: { select: { ticketNumber: true, accountReference: true, totalAmount: true, createdAt: true }, orderBy: { createdAt: 'asc' }, take: 1000 } },
+  })
+  if (!invoice || (invoice.status === 'draft' && !staff)) return notFound()
+  const s = await getSettings(db)
+  const m = (n: number) => money(n, invoice.currencyCode, s.locale)
+  const a = invoice.businessAccount
+  const body = `<div class="i">
+<div class="row"><div><h1>${esc(s.name)}</h1><div class="muted">${esc([s.email, s.phone].filter(Boolean).join(' · '))}</div></div><div style="text-align:right"><h1>${invoice.status === 'void' ? 'VOID' : 'Invoice'}</h1><div class="b">${esc(invoice.invoiceNumber ?? 'Draft')}</div></div></div>
+<div class="row" style="margin-top:14px"><div><div class="b">${esc(a.name)}</div><div>${esc([a.billingAddress1, a.billingAddress2].filter(Boolean).join(', '))}</div><div>${esc([a.billingCity, a.billingRegion, a.billingPostalCode].filter(Boolean).join(' '))}</div><div class="muted">Account ${esc(a.accountNumber ?? '')}</div></div>
+<div style="text-align:right"><div>Issued ${esc(date(invoice.issuedAt, s))}</div><div>Due ${esc(date(invoice.dueDate, s))}</div>${invoice.poNumber ? `<div>PO ${esc(invoice.poNumber)}</div>` : ''}</div></div>
+<table><thead><tr><th>Order</th><th>${esc(a.referenceLabel || 'Reference')}</th><th>Date</th><th>Amount</th></tr></thead><tbody>
+${invoice.orders.map((o) => `<tr><td>${esc(o.ticketNumber)}</td><td>${esc(o.accountReference)}</td><td>${esc(date(o.createdAt, s))}</td><td>${esc(m(o.totalAmount))}</td></tr>`).join('')}</tbody></table>
+<div class="tot"><div class="row"><span>Subtotal</span><span>${esc(m(invoice.subtotalAmount))}</span></div>${invoice.discountAmount ? `<div class="row"><span>Discounts</span><span>-${esc(m(invoice.discountAmount))}</span></div>` : ''}<div class="row"><span>Tax</span><span>${esc(m(invoice.taxAmount))}</span></div>
+<div class="row"><span>Total</span><span>${esc(m(invoice.totalAmount))}</span></div>${invoice.paidAmount ? `<div class="row"><span>Paid</span><span>-${esc(m(invoice.paidAmount))}</span></div>` : ''}<div class="row b"><span>Balance due</span><span>${esc(m(invoice.balanceAmount))}</span></div></div>
+${invoice.note ? `<p class="muted">${esc(invoice.note)}</p>` : ''}</div>`
+  return page(`Invoice ${invoice.invoiceNumber ?? ''}`, INVOICE_CSS, body)
+}
+
 export async function printPage(request: Request, kind: string, id: string) {
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) return notFound()
   if (kind === 'ticket') return printTicket(request, id)
   if (kind === 'tags') return printTags(request, id)
   if (kind === 'receipt') return printReceipt(request, id)
+  if (kind === 'invoice') return printInvoice(request, id)
   return notFound()
 }

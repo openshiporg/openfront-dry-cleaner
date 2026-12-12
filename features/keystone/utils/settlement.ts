@@ -2,8 +2,9 @@ import type { Payment, PrismaClient, StoreSettings } from '@prisma/client'
 
 import type { Session } from '../access'
 import { ProviderError, type ProviderPaymentState } from '../../integrations/payment'
-import { CommandError, cleanText, getSettings, moneyDate, guarded, idList, locks, nextNumber, orderEvent, requireKey, requireStaff, transaction, wholeAmount } from './business'
+import { CommandError, cleanText, getSettings, moneyDate, guarded, idList, locks, nextNumber, orderEvent, requireKey, requireStaff, transaction, wholeAmount, type Tx } from './business'
 import { STRIPE_CODE, adapterFor, cardCustomer, providerCustomerId, requireCards, returnUrl } from './cards'
+import { applyInvoicePayment } from './accounts'
 import { writeCredit } from './ledger'
 import { fmtMoney, flush, type Outbox } from './notify'
 import { payableOrders } from './payments'
@@ -53,6 +54,8 @@ export async function applyState(prisma: PrismaClient, paymentId: string, state:
   await transaction(prisma, async (tx) => {
     await locks.orders(tx, seen.allocations.map((a) => a.orderId))
     if (seen.customerId && seen.purpose === 'credit_topup') await locks.customer(tx, seen.customerId)
+    // An invoice payment takes the invoice, then its account (the same order the counter commands take them in).
+    if (seen.purpose === 'invoice' && seen.invoiceId) { await locks.key(tx, `invoice:${seen.invoiceId}`); if (seen.businessAccountId) await locks.account(tx, seen.businessAccountId) }
     await locks.payment(tx, seen.id)
     const p = await tx.payment.findUniqueOrThrow({ where: { id: seen.id }, include: { allocations: { include: { order: { select: { id: true, ticketNumber: true, publicToken: true, status: true } } } } } })
     if (!OPEN.includes(p.status)) return
@@ -72,6 +75,12 @@ export async function applyState(prisma: PrismaClient, paymentId: string, state:
         await orderEvent(tx, { orderId: a.orderId, kind: 'payment', summary: `Paid ${fmtMoney(a.amount, settings)} by ${label}${late ? '. More than is owed: refund the difference' : ''}`, data: { paymentId: p.id, amount: a.amount, tender: p.tender }, actorId: p.takenById, actorKind: p.takenById ? 'staff' : p.tender === 'card_on_file' ? 'system' : 'customer' })
       }
       if (p.customerId) await tx.customer.update({ where: { id: p.customerId }, data: { lifetimeSpendAmount: { increment: p.amount } } })
+      if (p.purpose === 'invoice') {
+        await applyInvoicePayment(tx, p, settings, null)
+        const inv = await tx.invoice.findUnique({ where: { id: p.invoiceId! }, select: { invoiceNumber: true } })
+        outbox.push({ kind: 'receipt', key: p.id, to: await invoiceReceiptTo(tx, p.businessAccountId), invoiceId: p.invoiceId, vars: { amount: fmtMoney(p.amount, settings), tender: label, tickets: `invoice ${inv?.invoiceNumber ?? ''}` } })
+        return
+      }
       if (p.purpose === 'credit_topup' && p.customerId) {
         await writeCredit(tx, { customerId: p.customerId, amount: p.amount, kind: 'topup', key: `topup:${p.id}`, paymentId: p.id, note: `Bought with payment ${p.number}` })
         if (p.bonusAmount > 0) await writeCredit(tx, { customerId: p.customerId, amount: p.bonusAmount, kind: 'bonus', key: `bonus:${p.id}`, paymentId: p.id, note: `Bonus with payment ${p.number}` })
@@ -205,6 +214,37 @@ export async function payByToken(prisma: PrismaClient, input: { token: string; o
   const order = token.length >= 20 ? await guarded(prisma).order.findUnique({ where: { publicToken: token }, select: { id: true, customerId: true } }) : null
   if (!order) throw new CommandError('That link is not valid.')
   return openOrderCheckout(prisma, { orderIds: input.orderIds?.length ? input.orderIds : [order.id], expectCustomerId: order.customerId, tipAmount: input.tipAmount, successPath: `/track/${token}?paid={CHECKOUT_SESSION_ID}`, cancelPath: `/track/${token}` })
+}
+
+/** Where the receipt of an invoice payment goes: the account's billing address. */
+async function invoiceReceiptTo(tx: Tx, accountId: string | null) {
+  const a = accountId ? await tx.businessAccount.findUnique({ where: { id: accountId }, select: { name: true, billingEmail: true } }) : null
+  return { email: a?.billingEmail ?? null, phone: null, firstName: a?.name ?? '' }
+}
+
+/** A pay page for an invoice's whole balance. A second tap finds the page already open for it. */
+export async function openInvoiceCheckout(prisma: PrismaClient, input: { invoiceId: string; successPath: string; cancelPath: string; takenById?: string | null }) {
+  const db = guarded(prisma)
+  await requireCards(db)
+  const success = returnUrl(input.successPath), cancel = returnUrl(input.cancelPath)
+  const made = await transaction(prisma, async (tx) => {
+    const id = cleanText(input.invoiceId, 64)
+    await locks.key(tx, `invoice:${id}`)
+    const invoice = await tx.invoice.findUnique({ where: { id } })
+    if (!invoice) throw new CommandError('That invoice was not found.')
+    if (!['open', 'partially_paid'].includes(invoice.status) || invoice.balanceAmount <= 0) throw new CommandError(invoice.status === 'paid' ? 'This invoice is already paid.' : 'This invoice cannot be paid.')
+    const settings = await getSettings(tx)
+    const description = `${settings.name || 'Dry cleaning'}: invoice ${invoice.invoiceNumber}`
+    const open = await tx.payment.findFirst({ where: { invoiceId: id, purpose: 'invoice', tender: 'card_online', status: 'pending', amount: invoice.balanceAmount, createdAt: { gt: new Date(Date.now() - 20 * 3_600_000) } }, orderBy: { createdAt: 'desc' } })
+    if (open) return { payment: open, description }
+    // A payment already being decided could take the money; wait for its answer first.
+    if (await tx.payment.count({ where: { invoiceId: id, status: 'unknown' } })) throw new CommandError('A payment on this invoice is still being confirmed. Try again in a few minutes.')
+    const provider = await tx.paymentProvider.findUnique({ where: { code: STRIPE_CODE }, select: { id: true } })
+    const payment = await tx.payment.create({ data: { number: `P${await nextNumber(tx, 'payment', 100001)}`, providerId: provider?.id ?? null, tender: 'card_online', purpose: 'invoice', status: 'pending', amount: invoice.balanceAmount, currencyCode: settings.currencyCode,
+      businessAccountId: invoice.businessAccountId, invoiceId: id, idempotencyKey: `checkout:${cryptoId()}`, takenById: input.takenById ?? null, attempt: 1 } })
+    return { payment, description }
+  })
+  return openPage(prisma, made.payment, { description: made.description, success, cancel })
 }
 
 /** A pay page for prepaid credit: the credit is added when the processor confirms the money. */

@@ -129,3 +129,14 @@ The database can be a network hop away, where every statement costs a fixed time
 - A delivery completed with an unpaid balance for an account customer posts to the account; otherwise the order completes and the customer gets the pay link. A driver given cash or check takes it in the same command (`payment`).
 - The "nothing out" fee goes on the order once, from `StoreSettings.nothingOutFeeAmount`.
 - Repeat pickups are booked the day before by the job, skip dates are removed once past; one repeat pickup per customer.
+
+## Accounts, issues, claims, unclaimed, reports (milestone 6)
+
+- An order is on an invoice from the draft on, not only once issued; amending is refused from then (invariant 8) and voiding frees it. Voiding a draft needs no approval, an open invoice does (`void_invoice`), and an invoice with any money on it cannot be voided.
+- Invoice payments are `Payment` rows with `purpose=invoice`; the invoice and account balance move in the same transaction, and the orders show paid when the invoice is paid. Card payment of an invoice reuses the pending page for 20 hours.
+- Statements: a named account is billed on request whatever its cycle says; the job waits for the cycle (`per_order` 0 days, weekly 7, biweekly 14, monthly 30).
+- Redo order: no price, no tax, express, same pieces (`redoOfGarment`), not charged to the account.
+- Claims: only a manager makes an offer or denies; the straight-line figure is only a starting point (D17); the manager's percent decides. Settlement is keyed `claim:<id>`. Waiving order charges is refused for an order billed to an account.
+- Unclaimed (D18): the job only reminds and moves `ready` to `unclaimed`; disposal is a manager's command and needs the written notice and the waiting period.
+- Reports read records only; the period is limited to 400 days.
+- Double submit: `claimCustomerAccount`, address, preference, recurring saves and card setup are harmless repeats; `cancelMyOrder` refuses the second call; `buyCredit` and `payByToken`/invoice pay pages reuse the open pending payment.

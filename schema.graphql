@@ -8330,6 +8330,30 @@ type Mutation {
   saveMyRecurringPickup(input: MyRecurringInput!): CommandResult!
   pauseMyRecurringPickup(paused: Boolean): CommandResult!
   skipMyRecurringPickup(date: String!): CommandResult!
+  buildInvoice(accountId: ID!, through: String, orderIds: [ID!], poNumber: String, note: String): CommandResult!
+  issueInvoice(invoiceId: ID!, send: Boolean): CommandResult!
+  sendInvoice(invoiceId: ID!): CommandResult!
+  voidInvoice(invoiceId: ID!, reason: String!, approvalToken: String): CommandResult!
+  recordInvoicePayment(invoiceId: ID!, tender: String!, amount: Int, reference: String, idempotencyKey: String!): CommandResult!
+  runStatements(accountIds: [ID!]): CommandResult!
+  payInvoiceByToken(token: String!): CommandResult!
+  placeAccountOrder(input: MyPickupInput!, accountReference: String, idempotencyKey: String!): CommandResult!
+  payMyInvoice(invoiceId: ID!): CommandResult!
+  reportProblem(orderId: ID!, kind: String, text: String, garmentIds: [ID!], wantsClaim: Boolean): CommandResult!
+  reportIssue(orderId: ID!, kind: String!, description: String, garmentIds: [ID!], openClaim: Boolean): CommandResult!
+  resolveIssue(issueId: ID!, resolution: String!): CommandResult!
+  createRedoOrder(orderId: ID!, garmentIds: [ID!]!, reason: String!, issueId: ID, idempotencyKey: String!): CommandResult!
+  openClaim(orderId: ID!, kind: String!, statement: String, garmentIds: [ID!], issueId: ID): CommandResult!
+  investigateClaim(claimId: ID!, notes: String, responsibility: String): CommandResult!
+  offerClaimSettlement(claimId: ID!, lines: [OfferLineInput!]!, method: String, waiveOrderCharges: Boolean): CommandResult!
+  acceptClaimOffer(token: String!): CommandResult!
+  rejectClaimOffer(token: String!): CommandResult!
+  recordClaimAcceptance(claimId: ID!, via: String!, note: String): CommandResult!
+  denyClaim(claimId: ID!, reason: String!): CommandResult!
+  withdrawClaim(claimId: ID!, reason: String): CommandResult!
+  settleClaim(claimId: ID!, paymentId: ID, reference: String, approvalToken: String): CommandResult!
+  sendUnclaimedNotice(orderIds: [ID!]!): CommandResult!
+  disposeUnclaimedOrder(orderId: ID!, disposition: String!, note: String, approvalToken: String): CommandResult!
 }
 
 union UserAuthenticationWithPasswordResult = UserAuthenticationWithPasswordSuccess | UserAuthenticationWithPasswordFailure
@@ -8582,6 +8606,14 @@ type Query {
   myRecurringPickup: CommandResult!
   availableSlots(postalCode: String, routeId: ID, kind: String, fromDate: String, days: Int, pickupSlotId: ID, pickupDate: String, orderId: ID, token: String): CommandResult!
   checkServiceArea(postalCode: String!): CommandResult!
+  accountSummary(accountId: ID!): CommandResult!
+  publicInvoice(token: String!): CommandResult!
+  publicClaim(token: String!): CommandResult!
+  myAccount: CommandResult!
+  issueList(status: String, orderId: ID, take: Int): CommandResult!
+  claimDetail(claimId: ID!): CommandResult!
+  unclaimedAging(locationId: ID, minDays: Int): CommandResult!
+  report(name: String!, from: String, to: String, locationId: ID): CommandResult!
 }
 
 union AuthenticatedItem = User
@@ -9020,4 +9052,16 @@ input MyRecurringInput {
   servicesRequested: [String!]
   bagCount: Int
   note: String
+}
+
+input OfferLineInput {
+  garmentId: ID
+  description: String
+  replacementCostAmount: Int!
+  purchasedOn: String
+  ageMonths: Int
+  lifeExpectancyYears: Int
+  condition: String
+  adjustmentPct: Int
+  amount: Int
 }

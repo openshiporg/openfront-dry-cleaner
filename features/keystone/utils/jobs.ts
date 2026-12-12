@@ -14,6 +14,8 @@ import { retryCharge, settlePaymentById } from './settlement'
  */
 
 type JobResult = Record<string, number>
+import { remindOverdueInvoices, runStatementsFor } from './accounts'
+import { runUnclaimedJob } from './unclaimed'
 const JOBS: Record<string, (prisma: PrismaClient) => Promise<JobResult>> = {
   /** Card payments and refunds with no clear answer yet: read back from the processor. Never charges. */
   async settle_payments(prisma): Promise<JobResult> {
@@ -35,6 +37,19 @@ const JOBS: Record<string, (prisma: PrismaClient) => Promise<JobResult>> = {
     let paid = 0
     for (const p of due) { const s = await retryCharge(prisma, p.id).catch(() => null); if (s?.status === 'succeeded') paid++ }
     return { retried: due.length, paid }
+  },
+  /** Account invoices: each active account whose billing cycle has come round is invoiced and told. */
+  async account_statements(prisma): Promise<JobResult> {
+    const { invoiced, skipped } = await runStatementsFor(prisma, null)
+    return { invoiced, skipped }
+  },
+  /** One reminder a week for each overdue invoice. */
+  async overdue_invoices(prisma): Promise<JobResult> {
+    return remindOverdueInvoices(prisma)
+  },
+  /** Reminders for orders waiting to be collected, and ready to unclaimed after the waiting period. Never disposes of anything. */
+  async unclaimed_orders(prisma): Promise<JobResult> {
+    return runUnclaimedJob(prisma)
   },
   /** Repeat pickups: books tomorrow's and tells the customer, with a link to skip. */
   async recurring_pickups(prisma): Promise<JobResult> {
