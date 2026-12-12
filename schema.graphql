@@ -8314,6 +8314,22 @@ type Mutation {
   cancelStop(stopId: ID!, reason: String): CommandResult!
   receiveAtLocation(orderIds: [ID!]!, locationId: ID): CommandResult!
   saveRecurringPickup(input: RecurringPickupInput!): CommandResult!
+  startGuestPickup(input: GuestPickupInput!): CommandResult!
+  skipRecurringPickup(token: String!, date: String!): CommandResult!
+  claimCustomerAccount(token: String!, password: String!, email: String): CommandResult!
+  updateMyProfile(firstName: String, lastName: String, phone: String, email: String, smsOptIn: Boolean, emailOptIn: Boolean, marketingOptIn: Boolean): CommandResult!
+  saveMyAddress(input: AddressInput!): CommandResult!
+  removeMyAddress(addressId: ID!): CommandResult!
+  saveMyPreferences(preferences: JSON!): CommandResult!
+  requestPickup(input: MyPickupInput!): CommandResult!
+  placeLockerOrder(lockerSiteId: ID!, lockerNumber: String, servicesRequested: [String!], bagCount: Int, isExpress: Boolean, customerNote: String, idempotencyKey: String!): CommandResult!
+  scheduleMyDelivery(orderId: ID!, slotId: ID!, date: String!, addressId: ID): CommandResult!
+  rescheduleMyStop(stopId: ID!, slotId: ID!, date: String!): CommandResult!
+  cancelMyOrder(orderId: ID!, reason: String): CommandResult!
+  repeatMyOrder(orderId: ID, slotId: ID, date: String, idempotencyKey: String!): CommandResult!
+  saveMyRecurringPickup(input: MyRecurringInput!): CommandResult!
+  pauseMyRecurringPickup(paused: Boolean): CommandResult!
+  skipMyRecurringPickup(date: String!): CommandResult!
 }
 
 union UserAuthenticationWithPasswordResult = UserAuthenticationWithPasswordSuccess | UserAuthenticationWithPasswordFailure
@@ -8554,6 +8570,18 @@ type Query {
   deliveryBoard(date: String, routeId: ID): CommandResult!
   myRun(date: String): CommandResult!
   recurringSchedules(status: String, take: Int): CommandResult!
+  publicStore: CommandResult!
+  publicPriceList: CommandResult!
+  publicLockerSites: CommandResult!
+  trackOrder(token: String, ticketNumber: String, phoneLast4: String): CommandResult!
+  myProfile: CommandResult!
+  myAddresses: CommandResult!
+  myPreferences: CommandResult!
+  myOrders(filter: String, skip: Int, take: Int): CommandResult!
+  myOrder(id: ID!): CommandResult!
+  myRecurringPickup: CommandResult!
+  availableSlots(postalCode: String, routeId: ID, kind: String, fromDate: String, days: Int, pickupSlotId: ID, pickupDate: String, orderId: ID, token: String): CommandResult!
+  checkServiceArea(postalCode: String!): CommandResult!
 }
 
 union AuthenticatedItem = User
@@ -8948,4 +8976,48 @@ input CompleteStopInput {
   payment: TakePaymentInput
   chargeCard: Boolean
   idempotencyKey: String
+}
+
+input GuestPickupInput {
+  firstName: String
+  lastName: String
+  phone: String
+  email: String
+  address: AddressInput!
+  slotId: ID!
+  date: String!
+  deliverySlotId: ID
+  deliveryDate: String
+  servicesRequested: [String!]
+  bagCount: Int
+  isExpress: Boolean
+  customerNote: String
+  instructions: String
+  idempotencyKey: String!
+}
+
+input MyPickupInput {
+  addressId: ID
+  address: AddressInput
+  slotId: ID!
+  date: String!
+  deliverySlotId: ID
+  deliveryDate: String
+  servicesRequested: [String!]
+  bagCount: Int
+  isExpress: Boolean
+  customerNote: String
+  instructions: String
+  idempotencyKey: String!
+}
+
+input MyRecurringInput {
+  addressId: ID
+  slotId: ID
+  frequency: String
+  startDate: String
+  autoDeliverySlotId: ID
+  servicesRequested: [String!]
+  bagCount: Int
+  note: String
 }

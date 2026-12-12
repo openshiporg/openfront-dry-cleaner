@@ -25,7 +25,7 @@ What the backend does today, by dossier section. "Tested" means a test in `tests
 | Day close, payouts | 4.5 | `dayCloseSummary`, `closeDay`, `reopenDay`, `recordDrawerPayout` | Built, tested |
 | Jobs | 5.9 | `runJobs`, `POST /api/jobs/run` (jobs `settle_payments`, `retry_charges`, `recurring_pickups`) | Built, tested. Reminder and unclaimed jobs come with their milestones |
 | Unclaimed, reports | 4.5 | | Not built |
-| Customer and public commands | 5.9 | `my*`, `public*`, `trackOrder` | Not built |
+| Customer and public commands | 5.9 | See "Customer and public commands" below | Built, tested (invariant 9 included). Invoice, claim and account-portal commands (S13 `publicClaim`/`acceptClaimOffer`/`reportProblem`, S14) come with milestone 6 |
 
 ## Dossier 5.10 invariants
 
@@ -147,3 +147,48 @@ A **stop card** is `{ stopId, orderId, kind, source, status, date, windowStart, 
 | P14 | `saveRecurringPickup` | delivery desk | `input: { customerId, addressId, slotId, frequency (`weekly, biweekly, every_4_weeks`), startDate, autoDeliverySlotId, servicesRequested, bagCount, note, status }` | recurring card |
 
 Job `recurring_pickups` (in `runJobs` and `POST /api/jobs/run`): the day before each repeat pickup its order and stop are booked (a place is taken in the window like any booking), the customer is told with a skip link; a full or closed day is left out and the schedule moves on. After `markReady`, a locker order gets its trip back to the locker, and a delivery order gets the next open window when `customerPicksDeliverySlot` is off.
+
+## Customer and public commands (storefront S1 to S15)
+
+All return `CommandResult { success, error, data }`. "Signed in" means a session whose user has a `Customer` row (`User.customer`); every `my*` command reads and writes only that customer's rows. Signed-out commands take a token: an order's tracking token (`/track/<token>`), a customer token, or a repeat pickup's token (`/repeat-pickup/<token>`). No operation here collides with a Keystone-generated name (checked against `schema.graphql`).
+
+Sign in is Keystone's `authenticateUserWithPassword(email, password)`; sign out `endSession`. A new login made through the generic `createUser` gets the Customer role only when `PUBLIC_SIGNUPS_ALLOWED=true`; `claimCustomerAccount` is the normal way and needs no setting.
+
+| Row | Operation | Who | Input | Returns |
+|---|---|---|---|---|
+| S1 | `publicStore` (query) | public | none | `{ name, tagline, phone, email, website, heroHeadline, heroSubhead, servicesBlurb, hours, termsText, claimPolicyText, currencyCode, countryCode, timezone, deliveryEnabled, lockersEnabled, showPricesPublicly, cardPayments, tipsEnabled, requireCardForPickup, pickupLeadHours, minHoursPickupToDelivery, customerCancelCutoffHours, customerRescheduleCutoffHours, customerPicksDeliverySlot, locations: [{id, name, address1, address2, city, region, postalCode, phone, hours}], services: [{name, slug, kind}] }`. `cardPayments` false: render no card buttons |
+| S1 | `checkServiceArea` | public | `postalCode` | see Delivery (milestone 5) |
+| S2 | `publicPriceList` (query) | public | none | `{ shown, currencyCode, pricesIncludeTax, priceListName, sections: [{name, slug, kind, items: [{productId, name, pricingKind, piecesPerUnit, minimumWeightGrams, priceAmount, expressPriceAmount}]}], upcharges: [{name, kind, amount, percentBps}], minimums: {counterAmount, deliveryAmount, lockerAmount, expressAmount}, delivery: {feeAmount, freeOverAmount} }`; `shown: false` (and empty lists) when the owner hides prices |
+| S3 | `availableSlots` | public | see Delivery (milestone 5) | same |
+| S3 | `startGuestPickup` (mutation) | public | `input: { firstName, lastName, phone, email, address: {address1, address2, city, region, postalCode, instructions, leaveAtDoorOk}, slotId, date, deliverySlotId, deliveryDate, servicesRequested: [dry_clean, laundry, wash_fold, press_only, household, alteration, specialty], bagCount, isExpress, customerNote, instructions, idempotencyKey! }` | `{ orderId, ticketNumber, status, channel, publicToken, trackPath, pickup: stop card, delivery: stop card or null, replayed, cardNeeded }`. Finds the customer by phone or makes one. An address outside every route is refused with "We do not collect at <code> yet. You are welcome at the counter." (use `checkServiceArea` first for the counter's address and hours). Pay when ready: `payByToken` |
+| S3 | `requestPickup` (mutation) | signed in | `input: { addressId or address, slotId, date, deliverySlotId, deliveryDate, servicesRequested, bagCount, isExpress, customerNote, instructions, idempotencyKey! }` | same as `startGuestPickup`. Needs a saved card first when `publicStore.requireCardForPickup` (then `startCardSetup`) |
+| S3 | `startCardSetup`, `confirmCardSetup` | signed in | see Money (milestone 3) | same |
+| S4 | `publicLockerSites` (query) | public | none | `{ enabled, minimumAmount, sites: [{id, name, kind (regular, drop_location), address1, ..., lockerMin, lockerMax, instructions, deliveryFeeAmount}] }` |
+| S4 | `placeLockerOrder` (mutation) | signed in | `lockerSiteId!, lockerNumber, servicesRequested, bagCount, isExpress, customerNote, idempotencyKey!` | same as `requestPickup`; order `locker_dropped` |
+| S5 | `trackOrder` (query) | public | `token`, or `ticketNumber` + `phoneLast4` (ten wrong tries in fifteen minutes lock the ticket way) | `{ order: OrderView, customerFirstName, trackPath, acceptedTenders }` |
+| S5, S8 | `myOrder` (query) | signed in | `id!` | `{ order: OrderView, trackPath }` |
+| S5, S6 | `payByToken`, `confirmPaymentReturn` | public | see Money (milestone 3) | same |
+| S5 | `scheduleMyDelivery` (mutation) | signed in | `orderId!, slotId!, date!, addressId` | stop card; only when `customerPicksDeliverySlot` |
+| S5 | `rescheduleMyStop` (mutation) | signed in | `stopId!, slotId!, date!` | `{ stop, replacedStopId }`; refused inside `customerRescheduleCutoffHours` unless the stop failed |
+| S5 | `cancelMyOrder` (mutation) | signed in | `orderId!, reason` | `{ orderId, status }`; only before collection and the cancel cutoff |
+| S5, S13 | `reportProblem` | | | milestone 6 |
+| S6 | `payMyOrders` | signed in | see Money (milestone 3) | same |
+| S7 | `myOrders` (query) | signed in | `filter` (`open, ready, past, all`), `skip`, `take` | `{ filter, total, skip, take, creditBalanceAmount, dueAmount, dueOrders, orders: [{orderId, ticketNumber, status, channel, paymentStatus, pieceCount, bagsIn, needsDetail, totalAmount, balanceAmount, promisedAt, readyAt, completedAt, createdAt, postedToAccountAt, trackPath}], upcomingStops: [{stopId, orderId, ticketNumber, kind, status, date, windowStart, windowEnd, address1}] }` |
+| S7 | `repeatMyOrder` (mutation) | signed in | `orderId`, `slotId`, `date`, `idempotencyKey!` | same as `requestPickup`. Omitted window: the next open one, preferring the last order's window |
+| S9 | `myRecurringPickup` (query) | signed in | none | `{ recurring: RecurringCard or null }` |
+| S9 | `saveMyRecurringPickup` (mutation) | signed in | `input: { addressId, slotId, frequency (weekly, biweekly, every_4_weeks), startDate, autoDeliverySlotId, servicesRequested, bagCount, note }` | `RecurringCard` |
+| S9 | `pauseMyRecurringPickup` (mutation) | signed in | `paused` (default true; false resumes) | `RecurringCard` |
+| S9 | `skipMyRecurringPickup` (mutation) | signed in | `date!` | `{ recurringId, skipped, nextDate, cancelledOrderId }` |
+| S9 | `skipRecurringPickup` (mutation) | public | `token!` (the repeat pickup's token, in `skipPath`), `date!` | same |
+| S10 | `myPreferences` (query) | signed in | none | `{ groups: [{group, options: [{label, isDefault}]}], chosen }` |
+| S10 | `saveMyPreferences` (mutation) | signed in | `preferences: JSON!` (`{ starch: "Light" }`; each value must be one of the offered labels) | `{ preferences }` |
+| S11 | `myProfile` (query) | signed in | none | `{ customerId, firstName, lastName, phone, email, smsOptIn, emailOptIn, marketingOptIn, creditBalanceAmount, preferences, addresses, cards: [{id, brand, last4, expMonth, expYear, isDefault}], recurring, cardPayments, requireCardForPickup }` |
+| S11 | `updateMyProfile` (mutation) | signed in | `firstName, lastName, phone, email, smsOptIn, emailOptIn, marketingOptIn` | profile fields |
+| S11 | `myAddresses` (query) | signed in | none | `{ addresses }` |
+| S11 | `saveMyAddress` (mutation) | signed in | `input: AddressInput` (`id` to edit) | `{ address, servedByRoute }` |
+| S11 | `removeMyAddress` (mutation) | signed in | `addressId!` | `{ addressId, removed }` |
+| S11 | `removeMyCard` | signed in | see Money (milestone 3) | same |
+| S12 | `myCredit`, `buyCredit` | signed in | see Money (milestone 3) | same |
+| S15 | `claimCustomerAccount` (mutation) | public | `token!` (a tracking token or customer token from any message), `password!` (8+ characters), `email` (when the record has none) | `{ claimed, email, customerId }`; then `authenticateUserWithPassword` |
+
+`OrderView` = `{ orderId, ticketNumber, kind, channel, status, statusLabel, paymentStatus, isExpress, onHold, bagsIn, pieceCount, promisedAt (null until itemised), readyAt, completedAt, createdAt, detailed, servicesRequested, customerNote, timeline: [{key (collected, received, cleaning, ready, out, done), label, done, current, at}], lines: [{name, quantity, totalAmount, notes}] (after itemising), adjustments: [{kind, label, amount}], totals ({estimateAmount} until itemised, then {subtotalAmount, discountAmount, feesAmount, taxAmount, tipAmount, totalAmount, paidAmount, refundedAmount, balanceAmount}), currencyCode, owes, canPay (owes and cards on), payPath, postedToAccount, stops: [{stopId, kind, source, status, date, windowStart, windowEnd, address, lockerNumber, failReason, leftAt, canChange}], locker: {site, numberIn, numberOut, code (after payment when the store asks), codeAfterPayment} or null, canCancel, canBookDelivery, photos: [{photoId, kind, at, url}] }`. Photo urls need the order token (`?token=`) or the signed-in owner.

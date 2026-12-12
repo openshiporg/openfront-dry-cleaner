@@ -7,6 +7,7 @@ import type { Session } from '../access'
 import { counterResolvers, counterTypeDefs } from './counter'
 import { moneyResolvers, moneyTypeDefs } from './money'
 import { plantResolvers, plantTypeDefs } from './plant'
+import { customerResolvers, customerTypeDefs, slotsResolvers, slotsTypeDefs } from './customer'
 import { deliveryResolvers, deliveryTypeDefs } from './delivery'
 
 const graphql = String.raw
@@ -21,23 +22,27 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       ${counterTypeDefs.inputs}
       ${plantTypeDefs.inputs}
       ${deliveryTypeDefs.inputs}
+      ${customerTypeDefs.inputs}
       type Query {
         redirectToInit: Boolean
         ${counterTypeDefs.query}
         ${moneyTypeDefs.query}
         ${plantTypeDefs.query}
         ${deliveryTypeDefs.query}
+        ${customerTypeDefs.query}
+        ${slotsTypeDefs.query}
       }
       type Mutation {
         ${counterTypeDefs.mutation}
         ${moneyTypeDefs.mutation}
         ${plantTypeDefs.mutation}
         ${deliveryTypeDefs.mutation}
+        ${customerTypeDefs.mutation}
       }
     `,
     resolvers: {
-      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query, ...deliveryResolvers.Query },
-      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation, ...deliveryResolvers.Mutation },
+      Query: { redirectToInit, ...counterResolvers.Query, ...moneyResolvers.Query, ...plantResolvers.Query, ...deliveryResolvers.Query, ...customerResolvers.Query, ...slotsResolvers.Query },
+      Mutation: { ...counterResolvers.Mutation, ...moneyResolvers.Mutation, ...plantResolvers.Mutation, ...deliveryResolvers.Mutation, ...customerResolvers.Mutation },
     },
   })
 }
