@@ -214,7 +214,11 @@ export async function openCreditCheckout(prisma: PrismaClient, input: { customer
   const amount = wholeAmount(input.amount, 'The amount', { min: 100, max: 1_000_000 })
   const success = returnUrl(input.successPath), cancel = returnUrl(input.cancelPath)
   const made = await transaction(prisma, async (tx) => {
+    // The same top-up asked twice (a second tap) gets the page already made, not a second payment. The customer lock makes two taps at once find each other.
+    await locks.customer(tx, input.customerId)
     const settings = await getSettings(tx)
+    const open = await tx.payment.findFirst({ where: { customerId: input.customerId, purpose: 'credit_topup', tender: 'card_online', status: 'pending', amount, createdAt: { gt: new Date(Date.now() - 20 * 3_600_000) } }, orderBy: { createdAt: 'desc' } })
+    if (open) return { payment: open, description: `${settings.name || 'Dry cleaning'}: account credit` }
     const provider = await tx.paymentProvider.findUnique({ where: { code: STRIPE_CODE }, select: { id: true } })
     const payment = await tx.payment.create({ data: { number: `P${await nextNumber(tx, 'payment', 100001)}`, providerId: provider?.id ?? null, tender: 'card_online', purpose: 'credit_topup', status: 'pending', amount, bonusAmount: Math.floor((amount * settings.creditBonusPct) / 100), currencyCode: settings.currencyCode, customerId: input.customerId, idempotencyKey: `checkout:${cryptoId()}`, takenById: input.takenById ?? null, attempt: 1 } })
     return { payment, description: `${settings.name || 'Dry cleaning'}: account credit` }

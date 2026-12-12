@@ -19,7 +19,21 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', p
  * location, to the signed-in customer who owns the order, or with the order's
  * public token. Local storage streams from disk; S3 redirects to a signed URL.
  */
+/** The business logo: public by design (it is on the storefront), served from the image storage. */
+async function serveLogo() {
+  const db = guarded(keystoneContext.prisma as PrismaClient)
+  const settings = await db.storeSettings.findUnique({ where: { id: 1 }, select: { logo_id: true, logo_extension: true } })
+  if (!settings?.logo_id || !settings.logo_extension) return notFound()
+  const filename = `${settings.logo_id}.${settings.logo_extension}`
+  if (fileStorage('image').kind === 's3') return Response.redirect(await keystoneContext.sudo().images('dc_images').getUrl(settings.logo_id, settings.logo_extension as never), 302)
+  const file = path.join(uploadDir('image'), filename)
+  const info = await stat(file).catch(() => null)
+  if (!info?.isFile()) return notFound()
+  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { 'content-type': TYPES[settings.logo_extension.toLowerCase()] ?? 'application/octet-stream', 'content-length': String(info.size), 'cache-control': 'public, max-age=300' } })
+}
+
 export async function serveFile(request: Request, kind: string, id: string) {
+  if (kind === 'store-logo') return serveLogo()
   if (kind !== 'order-photo' || !/^[a-z0-9-]{8,64}$/i.test(id)) return notFound()
   const session = await sessionFor(request).catch(() => undefined)
   const token = new URL(request.url).searchParams.get('token') || ''
