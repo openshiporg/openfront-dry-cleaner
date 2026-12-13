@@ -82,12 +82,12 @@ function Dispose({ o }: { o: any }) {
   )
 }
 
-function Notice1({ o }: { o: any }) {
+function Notice1({ o, rulesConfirmed }: { o: any; rulesConfirmed: boolean }) {
   const { busy, error, info, act } = useAct()
   return (
     <div className="grid gap-1">
       <Btn
-        disabled={busy || Boolean(o.noticeSentAt)}
+        disabled={busy || Boolean(o.noticeSentAt) || !rulesConfirmed}
         onClick={() =>
           act('sendUnclaimedNotice', { orderIds: [o.orderId] }, { done: 'Final notice sent.' })
         }
@@ -111,6 +111,15 @@ export function Unclaimed({
   const b = data.buckets
   return (
     <div className="grid gap-6">
+      {!data.rulesConfirmed && (
+        <div role="alert" data-testid="rules-refusal" className="grid gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+          <p className="font-medium">{data.rulesMessage}</p>
+          <p>Until a manager confirms them, no final notice can be sent and nothing can be disposed of.</p>
+          <Link className="w-fit underline" href="/dashboard/platform/settings#disposal">
+            Set and confirm the rules
+          </Link>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ['Under 30 days', b.under30],
@@ -137,7 +146,7 @@ export function Unclaimed({
         <button className="h-11 rounded-md border px-4">Show</button>
       </form>
       <p className="text-sm">
-        An order can be disposed of only after the final notice and {data.unclaimedAfterDays} days
+        An order can be disposed of only after the final notice and {data.disposalWaitingDays ?? data.unclaimedAfterDays} days
         waiting.
       </p>
       <Section title={`Waiting to be collected (${data.orders.length})`}>
@@ -164,7 +173,7 @@ export function Unclaimed({
                 {o.noticeSentAt ? ' · final notice sent' : ''}
               </p>
               <Row>
-                <Notice1 o={o} />
+                <Notice1 o={o} rulesConfirmed={Boolean(data.rulesConfirmed)} />
               </Row>
               {o.canDispose && <Dispose o={o} />}
               {!o.canDispose && (

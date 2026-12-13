@@ -13,10 +13,10 @@ export function SetupForm({ catalog }: { catalog: any }) {
   const [services, setServices] = useState<string[]>(catalog.sections.map((s: any) => s.kind))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const titles = ['Business and location', 'Services and prices', 'Sales tax', 'Turnaround and tracking', 'Pickup and delivery', 'Payments']
+  const titles = ['Business and location', 'Services and prices', 'Sales tax', 'Turnaround and tracking', 'Pickup and delivery', 'Payments', 'Policies']
   return <form className="grid max-w-3xl gap-4" onSubmit={async e => {
     e.preventDefault()
-    if (step < 5) { setStep(step + 1); return }
+    if (step < 6) { setStep(step + 1); return }
     const f = new FormData(e.currentTarget)
     setPending(true); setError('')
     const text = (key: string) => String(f.get(key) || '')
@@ -30,9 +30,9 @@ export function SetupForm({ catalog }: { catalog: any }) {
     } })
     setPending(false)
     if (!r.success) { setError(r.error || 'Could not save setup.'); return }
-    router.push('/dashboard/platform/pos'); router.refresh()
+    router.push('/dashboard/platform/setup'); router.refresh()
   }}>
-    <p className="text-sm text-muted-foreground">Step {step + 1} of 6 · {titles[step]}</p>
+    <p className="text-sm text-muted-foreground">Step {step + 1} of 7 · {titles[step]}</p>
     <fieldset hidden={step !== 0} className="grid gap-3 sm:grid-cols-2">
       <Field label="Business name"><Input className={inputClass} name="name" required /></Field>
       <Field label="Location name"><Input className={inputClass} name="location" /></Field>
@@ -56,7 +56,8 @@ export function SetupForm({ catalog }: { catalog: any }) {
     <fieldset hidden={step !== 3} className="grid gap-3"><Field label="Standard turnaround (days)"><Input className={inputClass} name="days" type="number" min="0" max="30" defaultValue="3" /></Field><Field label="Daily cutoff"><Input className={inputClass} name="cutoff" type="time" defaultValue="10:00" /></Field><Field label="Express turnaround (hours)"><Input className={inputClass} name="express" type="number" min="1" defaultValue="24" /></Field><Field label="Tracking"><Choice className={inputClass} name="tracking"><option value="order">By order</option><option value="garment">By garment</option></Choice></Field></fieldset>
     <fieldset hidden={step !== 4} className="grid gap-3"><p className="text-sm">Leave postal codes empty to continue without delivery.</p><Field label="Delivery postal codes"><Textarea className={inputClass} name="postalCodes" /></Field><div className="flex flex-wrap gap-3">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i) => <label key={d}><Input name="weekdays" type="checkbox" value={i} defaultChecked={i>0 && i<6} /> {d}</label>)}</div><Field label="Window start"><Input className={inputClass} type="time" name="windowStart" defaultValue="17:00" /></Field><Field label="Window end"><Input className={inputClass} type="time" name="windowEnd" defaultValue="20:00" /></Field></fieldset>
     <fieldset hidden={step !== 5}><Notice>Start taking cash, checks and payments from your own card terminal. These are recorded against the real ticket. Online card payments can be connected separately.</Notice></fieldset>
+    <fieldset hidden={step !== 6} className="grid gap-3"><Notice>When you finish, setup writes starting wording for your terms of service, privacy policy, claims rules, the notice about uncollected garments, and the words next to the text message and automatic charge checkboxes, using the details you entered. You then read and edit them on the next page. Customers are never signed up for texts or automatic charges by this wording: they tick the box themselves.</Notice><p className="text-sm">Garments nobody collects cannot be given away or thrown out until a manager confirms your rules for them in Policies.</p></fieldset>
     {error && <p role="alert">{error}</p>}
-    <div className="flex gap-2">{step > 0 && <Btn disabled={pending} onClick={() => setStep(step-1)}>Back</Btn>}<Btn type="submit" disabled={pending || !services.length}>{pending ? 'Saving…' : step === 5 ? 'Finish setup' : 'Continue'}</Btn></div>
+    <div className="flex gap-2">{step > 0 && <Btn disabled={pending} onClick={() => setStep(step-1)}>Back</Btn>}<Btn type="submit" disabled={pending || !services.length}>{pending ? 'Saving…' : step === 6 ? 'Finish setup' : 'Continue'}</Btn></div>
   </form>
 }

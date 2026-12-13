@@ -25,6 +25,19 @@ const specs: Record<string, [string, string]> = {
   withdrawClaim: ['mutation', 'claimId: ID!, reason: String'],
   settleClaim: ['mutation', 'claimId: ID!, paymentId: ID, reference: String, approvalToken: String'],
   approveWithPin: ['mutation', 'pin: String!, action: String!, subjectId: ID, amount: Int, reason: String'],
+  listBusinessAccounts: ['query', 'query: String, status: String, take: Int'],
+  saveBusinessAccount: ['mutation', 'input: AccountInput!'],
+  saveAccountContact: ['mutation', 'input: AccountContactInput!'],
+  removeAccountContact: ['mutation', 'contactId: ID!'],
+  policyTexts: ['query', ''],
+  savePolicyTexts: ['mutation', 'input: PolicyTextsInput!'],
+  resetPolicyText: ['mutation', 'key: String!'],
+  reseedPolicyTexts: ['mutation', ''],
+  disposalRules: ['query', ''],
+  confirmDisposalRules: ['mutation', 'waitingDays: Int!, noticeMethod: String!, stateOrRegionNote: String'],
+  publicStore: ['query', ''],
+  setCustomerSmsConsent: ['mutation', 'customerId: ID!, optIn: Boolean!, source: String, note: String'],
+  setCustomerAutoChargeConsent: ['mutation', 'customerId: ID!, scope: String!, textId: String, note: String'],
 }
 
 export function documentFor(op: string) {

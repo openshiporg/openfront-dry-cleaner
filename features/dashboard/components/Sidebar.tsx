@@ -142,6 +142,7 @@ export function Sidebar({ adminMeta, user }: SidebarProps) {
               ['Customers', '/dashboard/platform/customers'],
               ['Day close', '/dashboard/platform/dayclose'],
               ['Setup', '/dashboard/platform/setup'],
+              ['Policies and rules', '/dashboard/platform/settings'],
               ['Catalog', '/dashboard/products'],
               ['Locations', '/dashboard/locations'],
               ['Store settings', '/dashboard/store-settings'],
