@@ -13,7 +13,7 @@ import { refundPayment, settleRefund } from '../../features/keystone/utils/refun
 import { chargeCardOnFile, confirmPaymentReturn, payByToken, payMyOrders, retryCharge, settlePayment, startCounterCheckout } from '../../features/keystone/utils/settlement'
 import { findPayments, paymentDetail } from '../../features/keystone/utils/views'
 import { markReady } from '../../features/keystone/utils/workflow'
-import { CUSTOMER_ROLE } from '../../features/keystone/access'
+import { COUNTER_ROLE, CUSTOMER_ROLE } from '../../features/keystone/access'
 import { key, makeCustomer, makeStaff, makeStore, order, prisma, type Store } from './helpers'
 import { stripeBoundary, type StripeBoundary } from './stripe-boundary'
 
@@ -450,7 +450,9 @@ test('payMyOrders with credit says how much credit was taken and what is still o
   const c = await makeCustomer(store)
   const login = await makeStaff(CUSTOMER_ROLE)
   await prisma.customer.update({ where: { id: c.id }, data: { userId: login.user.id } })
-  await sellCredit(prisma, store.counter.session, { customerId: c.id, locationId: store.locationId, amount: 1000, tender: 'cash', idempotencyKey: key() } as never)
+  // Another location exists by now, so the till is the one this clerk works at.
+  const clerk = await makeStaff(COUNTER_ROLE, [store.locationId])
+  await sellCredit(prisma, clerk.session, { customerId: c.id, amount: 1000, tender: 'cash', idempotencyKey: key() })
   const o = await newOrder(c.id, 'Dress')
   const k = key()
   const part = (await payMyOrders(prisma, login.session, { orderIds: [o.orderId], method: 'account_credit', idempotencyKey: k })) as { appliedAmount: number; remainingAmount: number; amount: number }
