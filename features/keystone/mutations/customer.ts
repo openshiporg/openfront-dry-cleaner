@@ -11,7 +11,7 @@ const me = (fn: (prisma: Ctx['prisma'], session: Ctx['session'], input: any) => 
 
 export const customerTypeDefs = {
   inputs: `
-    input GuestPickupInput { firstName: String, lastName: String, phone: String, email: String, address: AddressInput!, slotId: ID!, date: String!, deliverySlotId: ID, deliveryDate: String, servicesRequested: [String!], bagCount: Int, isExpress: Boolean, customerNote: String, instructions: String, idempotencyKey: String! }
+    input GuestPickupInput { smsConsent: Boolean, firstName: String, lastName: String, phone: String, email: String, address: AddressInput!, slotId: ID!, date: String!, deliverySlotId: ID, deliveryDate: String, servicesRequested: [String!], bagCount: Int, isExpress: Boolean, customerNote: String, instructions: String, idempotencyKey: String! }
     input MyPickupInput { addressId: ID, address: AddressInput, slotId: ID!, date: String!, deliverySlotId: ID, deliveryDate: String, servicesRequested: [String!], bagCount: Int, isExpress: Boolean, customerNote: String, instructions: String, idempotencyKey: String! }
     input MyRecurringInput { addressId: ID, slotId: ID, frequency: String, startDate: String, autoDeliverySlotId: ID, servicesRequested: [String!], bagCount: Int, note: String }
   `,

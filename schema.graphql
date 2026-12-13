@@ -722,9 +722,22 @@ type StoreSettings {
   pickupReminderDays: JSON
   unclaimedAfterDays: Int
   unclaimedNoticeText: String
+  disposalWaitingDays: Int
+  disposalNoticeMethod: String
+  disposalRegionNote: String
+  disposalConfirmedBy: User
+  disposalConfirmedAt: DateTime
   ticketFooterText: String
   termsText: String
+  privacyPolicyText: String
   claimPolicyText: String
+  smsConsentText: String
+  autoChargeConsentText: String
+  termsUrl: String
+  privacyPolicyUrl: String
+  policyTextState: JSON
+  policyTextsUpdatedAt: DateTime
+  policyTextsUpdatedBy: User
   heroHeadline: String
   heroSubhead: String
   showPricesPublicly: Boolean
@@ -815,9 +828,21 @@ input StoreSettingsWhereInput {
   lockersEnabled: BooleanFilter
   unclaimedAfterDays: IntFilter
   unclaimedNoticeText: StringFilter
+  disposalWaitingDays: IntFilter
+  disposalNoticeMethod: StringFilter
+  disposalRegionNote: StringFilter
+  disposalConfirmedBy: UserWhereInput
+  disposalConfirmedAt: DateTimeNullableFilter
   ticketFooterText: StringFilter
   termsText: StringFilter
+  privacyPolicyText: StringFilter
   claimPolicyText: StringFilter
+  smsConsentText: StringFilter
+  autoChargeConsentText: StringFilter
+  termsUrl: StringFilter
+  privacyPolicyUrl: StringFilter
+  policyTextsUpdatedAt: DateTimeNullableFilter
+  policyTextsUpdatedBy: UserWhereInput
   heroHeadline: StringFilter
   heroSubhead: StringFilter
   showPricesPublicly: BooleanFilter
@@ -895,9 +920,19 @@ input StoreSettingsOrderByInput {
   lockersEnabled: OrderDirection
   unclaimedAfterDays: OrderDirection
   unclaimedNoticeText: OrderDirection
+  disposalWaitingDays: OrderDirection
+  disposalNoticeMethod: OrderDirection
+  disposalRegionNote: OrderDirection
+  disposalConfirmedAt: OrderDirection
   ticketFooterText: OrderDirection
   termsText: OrderDirection
+  privacyPolicyText: OrderDirection
   claimPolicyText: OrderDirection
+  smsConsentText: OrderDirection
+  autoChargeConsentText: OrderDirection
+  termsUrl: OrderDirection
+  privacyPolicyUrl: OrderDirection
+  policyTextsUpdatedAt: OrderDirection
   heroHeadline: OrderDirection
   heroSubhead: OrderDirection
   showPricesPublicly: OrderDirection
@@ -970,9 +1005,22 @@ input StoreSettingsUpdateInput {
   pickupReminderDays: JSON
   unclaimedAfterDays: Int
   unclaimedNoticeText: String
+  disposalWaitingDays: Int
+  disposalNoticeMethod: String
+  disposalRegionNote: String
+  disposalConfirmedBy: UserRelateToOneForUpdateInput
+  disposalConfirmedAt: DateTime
   ticketFooterText: String
   termsText: String
+  privacyPolicyText: String
   claimPolicyText: String
+  smsConsentText: String
+  autoChargeConsentText: String
+  termsUrl: String
+  privacyPolicyUrl: String
+  policyTextState: JSON
+  policyTextsUpdatedAt: DateTime
+  policyTextsUpdatedBy: UserRelateToOneForUpdateInput
   heroHeadline: String
   heroSubhead: String
   showPricesPublicly: Boolean
@@ -1058,9 +1106,22 @@ input StoreSettingsCreateInput {
   pickupReminderDays: JSON
   unclaimedAfterDays: Int
   unclaimedNoticeText: String
+  disposalWaitingDays: Int
+  disposalNoticeMethod: String
+  disposalRegionNote: String
+  disposalConfirmedBy: UserRelateToOneForCreateInput
+  disposalConfirmedAt: DateTime
   ticketFooterText: String
   termsText: String
+  privacyPolicyText: String
   claimPolicyText: String
+  smsConsentText: String
+  autoChargeConsentText: String
+  termsUrl: String
+  privacyPolicyUrl: String
+  policyTextState: JSON
+  policyTextsUpdatedAt: DateTime
+  policyTextsUpdatedBy: UserRelateToOneForCreateInput
   heroHeadline: String
   heroSubhead: String
   showPricesPublicly: Boolean
@@ -2402,6 +2463,16 @@ type Customer {
   addresses(where: CustomerAddressWhereInput! = {}, orderBy: [CustomerAddressOrderByInput!]! = [], take: Int, skip: Int! = 0, cursor: CustomerAddressWhereUniqueInput): [CustomerAddress!]
   addressesCount(where: CustomerAddressWhereInput! = {}): Int
   smsOptIn: Boolean
+  smsConsentAt: DateTime
+  smsConsentSource: String
+  smsConsentText: String
+  smsOptOutAt: DateTime
+  autoChargeScope: String
+  autoChargeConsentAt: DateTime
+  autoChargeConsentText: String
+  autoChargeConsentSource: String
+  autoChargeConsentNote: String
+  autoChargeConsentBy: User
   emailOptIn: Boolean
   marketingOptIn: Boolean
   creditBalanceAmount: Int
@@ -2452,6 +2523,16 @@ input CustomerWhereInput {
   route: RouteWhereInput
   addresses: CustomerAddressManyRelationFilter
   smsOptIn: BooleanFilter
+  smsConsentAt: DateTimeNullableFilter
+  smsConsentSource: StringFilter
+  smsConsentText: StringFilter
+  smsOptOutAt: DateTimeNullableFilter
+  autoChargeScope: StringFilter
+  autoChargeConsentAt: DateTimeNullableFilter
+  autoChargeConsentText: StringFilter
+  autoChargeConsentSource: StringFilter
+  autoChargeConsentNote: StringFilter
+  autoChargeConsentBy: UserWhereInput
   emailOptIn: BooleanFilter
   marketingOptIn: BooleanFilter
   creditBalanceAmount: IntFilter
@@ -2513,6 +2594,15 @@ input CustomerOrderByInput {
   notes: OrderDirection
   alertNote: OrderDirection
   smsOptIn: OrderDirection
+  smsConsentAt: OrderDirection
+  smsConsentSource: OrderDirection
+  smsConsentText: OrderDirection
+  smsOptOutAt: OrderDirection
+  autoChargeScope: OrderDirection
+  autoChargeConsentAt: OrderDirection
+  autoChargeConsentText: OrderDirection
+  autoChargeConsentSource: OrderDirection
+  autoChargeConsentNote: OrderDirection
   emailOptIn: OrderDirection
   marketingOptIn: OrderDirection
   creditBalanceAmount: OrderDirection
@@ -2545,6 +2635,16 @@ input CustomerUpdateInput {
   route: RouteRelateToOneForUpdateInput
   addresses: CustomerAddressRelateToManyForUpdateInput
   smsOptIn: Boolean
+  smsConsentAt: DateTime
+  smsConsentSource: String
+  smsConsentText: String
+  smsOptOutAt: DateTime
+  autoChargeScope: String
+  autoChargeConsentAt: DateTime
+  autoChargeConsentText: String
+  autoChargeConsentSource: String
+  autoChargeConsentNote: String
+  autoChargeConsentBy: UserRelateToOneForUpdateInput
   emailOptIn: Boolean
   marketingOptIn: Boolean
   creditBalanceAmount: Int
@@ -2634,6 +2734,16 @@ input CustomerCreateInput {
   route: RouteRelateToOneForCreateInput
   addresses: CustomerAddressRelateToManyForCreateInput
   smsOptIn: Boolean
+  smsConsentAt: DateTime
+  smsConsentSource: String
+  smsConsentText: String
+  smsOptOutAt: DateTime
+  autoChargeScope: String
+  autoChargeConsentAt: DateTime
+  autoChargeConsentText: String
+  autoChargeConsentSource: String
+  autoChargeConsentNote: String
+  autoChargeConsentBy: UserRelateToOneForCreateInput
   emailOptIn: Boolean
   marketingOptIn: Boolean
   creditBalanceAmount: Int
@@ -8340,6 +8450,17 @@ type Mutation {
   saveMyRecurringPickup(input: MyRecurringInput!): CommandResult!
   pauseMyRecurringPickup(paused: Boolean): CommandResult!
   skipMyRecurringPickup(date: String!): CommandResult!
+  saveBusinessAccount(input: AccountInput!): CommandResult!
+  saveAccountContact(input: AccountContactInput!): CommandResult!
+  removeAccountContact(contactId: ID!): CommandResult!
+  savePolicyTexts(input: PolicyTextsInput!): CommandResult!
+  resetPolicyText(key: String!): CommandResult!
+  reseedPolicyTexts: CommandResult!
+  confirmDisposalRules(waitingDays: Int!, noticeMethod: String!, stateOrRegionNote: String): CommandResult!
+  setMySmsConsent(optIn: Boolean!): CommandResult!
+  setCustomerSmsConsent(customerId: ID!, optIn: Boolean!, source: String, note: String): CommandResult!
+  setAutoChargeConsent(scope: String!, textId: String): CommandResult!
+  setCustomerAutoChargeConsent(customerId: ID!, scope: String!, textId: String, note: String): CommandResult!
   buildInvoice(accountId: ID!, through: String, orderIds: [ID!], poNumber: String, note: String): CommandResult!
   issueInvoice(invoiceId: ID!, send: Boolean): CommandResult!
   sendInvoice(invoiceId: ID!): CommandResult!
@@ -8617,6 +8738,9 @@ type Query {
   availableSlots(postalCode: String, routeId: ID, kind: String, fromDate: String, days: Int, pickupSlotId: ID, pickupDate: String, orderId: ID, token: String): CommandResult!
   checkServiceArea(postalCode: String!): CommandResult!
   accountSummary(accountId: ID!): CommandResult!
+  listBusinessAccounts(query: String, status: String, take: Int): CommandResult!
+  policyTexts: CommandResult!
+  disposalRules: CommandResult!
   publicInvoice(token: String!): CommandResult!
   publicClaim(token: String!): CommandResult!
   myAccount: CommandResult!
@@ -9021,6 +9145,7 @@ input CompleteStopInput {
 }
 
 input GuestPickupInput {
+  smsConsent: Boolean
   firstName: String
   lastName: String
   phone: String
@@ -9062,6 +9187,59 @@ input MyRecurringInput {
   servicesRequested: [String!]
   bagCount: Int
   note: String
+}
+
+input AccountInput {
+  id: ID
+  name: String
+  kind: String
+  billingEmail: String
+  billingAddress1: String
+  billingAddress2: String
+  billingCity: String
+  billingRegion: String
+  billingPostalCode: String
+  priceListId: ID
+  discountBps: Int
+  taxExempt: Boolean
+  taxExemptNote: String
+  billingCycle: String
+  termsDays: Int
+  invoiceDateBasis: String
+  creditLimitAmount: Int
+  autoChargeCard: Boolean
+  requireReference: Boolean
+  referenceLabel: String
+  status: String
+  notes: String
+}
+
+input AccountContactLoginInput {
+  password: String!
+}
+
+input AccountContactInput {
+  id: ID
+  accountId: ID
+  name: String
+  email: String
+  phone: String
+  canPlaceOrders: Boolean
+  canViewInvoices: Boolean
+  canPay: Boolean
+  login: AccountContactLoginInput
+  removeLogin: Boolean
+}
+
+input PolicyTextsInput {
+  termsText: String
+  privacyPolicyText: String
+  claimPolicyText: String
+  unclaimedNoticeText: String
+  smsConsentText: String
+  autoChargeConsentText: String
+  termsUrl: String
+  privacyPolicyUrl: String
 }
 
 input OfferLineInput {

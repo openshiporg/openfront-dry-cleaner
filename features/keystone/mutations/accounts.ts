@@ -5,6 +5,9 @@ import * as portal from '../utils/account-portal'
 import * as issues from '../utils/issues'
 import * as unclaimed from '../utils/unclaimed'
 import * as reports from '../utils/reports'
+import * as admin from '../utils/account-admin'
+import * as policies from '../utils/policies'
+import * as consent from '../utils/consent'
 
 /**
  * Accounts, invoices, issues, claims, unclaimed orders and reports (dossier 5.9, P16 to P20, S13, S14).
@@ -19,10 +22,17 @@ const staff = (fn: (prisma: Ctx['prisma'], session: Ctx['session'], input: any) 
 
 export const accountsTypeDefs = {
   inputs: `
+    input AccountInput { id: ID, name: String, kind: String, billingEmail: String, billingAddress1: String, billingAddress2: String, billingCity: String, billingRegion: String, billingPostalCode: String, priceListId: ID, discountBps: Int, taxExempt: Boolean, taxExemptNote: String, billingCycle: String, termsDays: Int, invoiceDateBasis: String, creditLimitAmount: Int, autoChargeCard: Boolean, requireReference: Boolean, referenceLabel: String, status: String, notes: String }
+    input AccountContactLoginInput { password: String! }
+    input AccountContactInput { id: ID, accountId: ID, name: String, email: String, phone: String, canPlaceOrders: Boolean, canViewInvoices: Boolean, canPay: Boolean, login: AccountContactLoginInput, removeLogin: Boolean }
+    input PolicyTextsInput { termsText: String, privacyPolicyText: String, claimPolicyText: String, unclaimedNoticeText: String, smsConsentText: String, autoChargeConsentText: String, termsUrl: String, privacyPolicyUrl: String }
     input OfferLineInput { garmentId: ID, description: String, replacementCostAmount: Int!, purchasedOn: String, ageMonths: Int, lifeExpectancyYears: Int, condition: String, adjustmentPct: Int, amount: Int }
   `,
   query: `
     accountSummary(accountId: ID!): CommandResult!
+    listBusinessAccounts(query: String, status: String, take: Int): CommandResult!
+    policyTexts: CommandResult!
+    disposalRules: CommandResult!
     publicInvoice(token: String!): CommandResult!
     publicClaim(token: String!): CommandResult!
     myAccount: CommandResult!
@@ -32,6 +42,17 @@ export const accountsTypeDefs = {
     report(name: String!, from: String, to: String, locationId: ID): CommandResult!
   `,
   mutation: `
+    saveBusinessAccount(input: AccountInput!): CommandResult!
+    saveAccountContact(input: AccountContactInput!): CommandResult!
+    removeAccountContact(contactId: ID!): CommandResult!
+    savePolicyTexts(input: PolicyTextsInput!): CommandResult!
+    resetPolicyText(key: String!): CommandResult!
+    reseedPolicyTexts: CommandResult!
+    confirmDisposalRules(waitingDays: Int!, noticeMethod: String!, stateOrRegionNote: String): CommandResult!
+    setMySmsConsent(optIn: Boolean!): CommandResult!
+    setCustomerSmsConsent(customerId: ID!, optIn: Boolean!, source: String, note: String): CommandResult!
+    setAutoChargeConsent(scope: String!, textId: String): CommandResult!
+    setCustomerAutoChargeConsent(customerId: ID!, scope: String!, textId: String, note: String): CommandResult!
     buildInvoice(accountId: ID!, through: String, orderIds: [ID!], poNumber: String, note: String): CommandResult!
     issueInvoice(invoiceId: ID!, send: Boolean): CommandResult!
     sendInvoice(invoiceId: ID!): CommandResult!
@@ -62,6 +83,9 @@ export const accountsTypeDefs = {
 export const accountsResolvers = {
   Query: {
     accountSummary: staff(accounts.accountSummary),
+    listBusinessAccounts: staff(admin.listBusinessAccounts),
+    policyTexts: staff((prisma, session) => policies.policyTexts(prisma, session)),
+    disposalRules: staff((prisma, session) => unclaimed.disposalRules(prisma, session)),
     publicInvoice: pub(portal.publicInvoice),
     publicClaim: pub(issues.publicClaim),
     myAccount: staff((prisma, session) => portal.myAccount(prisma, session)),
@@ -71,6 +95,20 @@ export const accountsResolvers = {
     report: staff(reports.report),
   },
   Mutation: {
+    saveBusinessAccount: staff((prisma, session, a) => admin.saveBusinessAccount(prisma, session, a.input)),
+    // The login is made through Keystone with elevated rights (the password is hashed there); the command checks the staff member's rights first.
+    saveAccountContact: (_: unknown, args: A, ctx: Ctx) => run(() => admin.saveAccountContact(ctx.prisma, ctx.session, { ...args.input, login: args.input.removeLogin ? false : args.input.login },
+      async (data) => ({ id: (await ctx.sudo().db.User.createOne({ data })).id }),
+      async (email) => (await ctx.sudo().db.User.count({ where: { email: { equals: email } } })) > 0)),
+    removeAccountContact: staff(admin.removeAccountContact),
+    savePolicyTexts: staff((prisma, session, a) => policies.savePolicyTexts(prisma, session, a.input)),
+    resetPolicyText: staff(policies.resetPolicyText),
+    reseedPolicyTexts: staff((prisma, session) => policies.reseedPolicyTexts(prisma, session)),
+    confirmDisposalRules: staff(unclaimed.confirmDisposalRules),
+    setMySmsConsent: staff(consent.setMySmsConsent),
+    setCustomerSmsConsent: staff(consent.setCustomerSmsConsent),
+    setAutoChargeConsent: staff(consent.setAutoChargeConsent),
+    setCustomerAutoChargeConsent: staff(consent.setCustomerAutoChargeConsent),
     buildInvoice: staff(accounts.buildInvoice),
     issueInvoice: staff(accounts.issueInvoice),
     sendInvoice: staff(accounts.sendInvoice),

@@ -55,7 +55,8 @@ export async function providerCustomerId(prisma: PrismaClient, customerId: strin
   return id
 }
 
-export const cardConsentText = (storeName: string) => `I allow ${storeName || 'the store'} to keep this card and charge it for my orders when they are ready.`
+/** Saving a card is only that: keeping it on file. Automatic charges are a separate agreement (`setAutoChargeConsent`). */
+export const cardConsentText = (storeName: string) => `I allow ${storeName || 'the store'} to keep this card on file. Saving it does not allow automatic charges; the store charges it only when I am there or have separately agreed.`
 
 /** Opens the card processor's own page to save a card. Card numbers never reach this server. */
 export async function startCardSetup(prisma: PrismaClient, session: Session | undefined, input: { customerId?: string | null; returnPath?: string | null } = {}) {

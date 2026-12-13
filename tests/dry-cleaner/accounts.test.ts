@@ -6,7 +6,7 @@ import { buildInvoice, issueInvoice, recordInvoicePayment, voidInvoice } from '.
 import { acceptClaimOffer, createRedoOrder, denyClaim, offerClaimSettlement, openClaim, reportIssue, resolveIssue, settleClaim } from '../../features/keystone/utils/issues'
 import { runAllJobs } from '../../features/keystone/utils/jobs'
 import { amendOrder, createCounterOrder } from '../../features/keystone/utils/orders'
-import { disposeUnclaimedOrder, sendUnclaimedNotice } from '../../features/keystone/utils/unclaimed'
+import { confirmDisposalRules, disposeUnclaimedOrder, sendUnclaimedNotice } from '../../features/keystone/utils/unclaimed'
 import { report } from '../../features/keystone/utils/reports'
 import { markReady, releaseOrder } from '../../features/keystone/utils/workflow'
 import { key, makeCustomer, makeStore, prisma, type Store } from './helpers'
@@ -141,6 +141,10 @@ test('unclaimed: the final notice goes once, disposal needs the notice, the wait
   const customer = await makeCustomer(store)
   const made = (await createCounterOrder(prisma, store.counter.session, { customerId: customer.id, locationId: store.locationId, lines: [{ productId: store.product('Dress').id, quantity: 1 }], idempotencyKey: key() } as never)) as unknown as Made
   await markReady(prisma, store.counter.session, { orderIds: [made.orderId], rackLabel: 'U1' })
+  // Nothing goes out and nothing is disposed of until a manager has confirmed the merchant's own rules.
+  await assert.rejects(sendUnclaimedNotice(prisma, store.manager.session, { orderIds: [made.orderId] }), /Confirm your unclaimed garment rules/)
+  await assert.rejects(confirmDisposalRules(prisma, store.counter.session, { waitingDays: 90, noticeMethod: 'text_and_email' }), /manager/i)
+  await confirmDisposalRules(prisma, store.manager.session, { waitingDays: 90, noticeMethod: 'text_and_email', stateOrRegionNote: 'Test rule' })
   await assert.rejects(disposeUnclaimedOrder(prisma, store.manager.session, { orderId: made.orderId, disposition: 'donated' }), /notice/i)
   const first = (await sendUnclaimedNotice(prisma, store.manager.session, { orderIds: [made.orderId] })) as { notices: Array<{ sent: boolean }> }
   const second = (await sendUnclaimedNotice(prisma, store.manager.session, { orderIds: [made.orderId] })) as { notices: Array<{ sent: boolean }> }

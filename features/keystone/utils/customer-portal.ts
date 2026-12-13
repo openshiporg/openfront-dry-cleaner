@@ -3,6 +3,8 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import type { Session } from '../access'
 import { normalisePhone } from '../models/people'
 import { businessWallTime } from '../../shared/business-time'
+import { smsConsentData, textId } from './consent'
+import { publicPolicies } from './policies'
 import { CommandError, addDays, businessDay, cleanEmail, cleanText, dateToDay, dayKey, getSettings, guarded, locks, minutesOf, newToken, requireKey, transaction, type Db } from './business'
 import { cardCustomer, cardsOn } from './cards'
 import { cleanPreferences, findByContact, writeAddress, type AddressInput } from './customers'
@@ -35,7 +37,7 @@ export async function publicStore(prisma: PrismaClient) {
   ])
   const services = await db.serviceSection.findMany({ where: { isActive: true, showOnStorefront: true }, orderBy: { sortOrder: 'asc' }, take: 30, select: { name: true, slug: true, kind: true } })
   return {
-    name: s.name, tagline: s.tagline, phone: s.phone, email: s.email, website: s.website, heroHeadline: s.heroHeadline, heroSubhead: s.heroSubhead, servicesBlurb: s.servicesBlurb, hours: s.hours, termsText: s.termsText, claimPolicyText: s.claimPolicyText,
+    name: s.name, tagline: s.tagline, phone: s.phone, email: s.email, website: s.website, heroHeadline: s.heroHeadline, heroSubhead: s.heroSubhead, servicesBlurb: s.servicesBlurb, hours: s.hours, ...publicPolicies(s), smsConsentTextId: textId(s.smsConsentText), autoChargeConsentTextId: textId(s.autoChargeConsentText),
     currencyCode: s.currencyCode, countryCode: s.countryCode, timezone: s.timezone, deliveryEnabled: s.deliveryEnabled, lockersEnabled: s.lockersEnabled, showPricesPublicly: s.showPricesPublicly, cardPayments: cards, tipsEnabled: s.tipsEnabled,
     requireCardForPickup: s.requireCardForPickup && cards, pickupLeadHours: s.pickupLeadHours, minHoursPickupToDelivery: s.minHoursPickupToDelivery, customerCancelCutoffHours: s.customerCancelCutoffHours, customerRescheduleCutoffHours: s.customerRescheduleCutoffHours,
     customerPicksDeliverySlot: s.customerPicksDeliverySlot, logoUrl: s.logo_id ? '/api/files/store-logo/logo' : null, heroImageUrl: s.heroImage_id || s.heroDefaultFile ? '/api/files/store-hero/hero' : null, locations, services,
@@ -161,7 +163,7 @@ export async function trackOrder(prisma: PrismaClient, input: { token?: string |
 
 // ── Booking without an account ──────────────────────────────────────────────
 
-export type GuestInput = PickupInput & { firstName?: string | null; lastName?: string | null; phone?: string | null; email?: string | null; address: AddressInput }
+export type GuestInput = PickupInput & { firstName?: string | null; lastName?: string | null; phone?: string | null; email?: string | null; address: AddressInput; smsConsent?: boolean | null }
 
 /**
  * S3 without signing in: finds the customer by phone (or email) or makes one,
@@ -184,7 +186,9 @@ export async function startGuestPickup(prisma: PrismaClient, input: GuestInput) 
     const prior = await bookedByKey(tx, key)
     if (prior) return prior
     const found = await findByContact(tx, phone, '')
-    const customerId = found?.id ?? (await tx.customer.create({ data: { firstName, lastName, phone, phoneLast4: phone.replace(/\D/g, '').slice(-4), email, publicToken: newToken(), homeLocationId: (await tx.location.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null }, select: { id: true } })).id
+    // The box on the form: texts only if it was ticked, with where and when, and the words shown. A visitor cannot switch on texts for someone else's record that already exists.
+    const consent = (input.smsConsent ? smsConsentData(s, true, 'pickup_form') : {}) as Prisma.CustomerUncheckedCreateInput
+    const customerId = found?.id ?? (await tx.customer.create({ data: { ...consent, firstName, lastName, phone, phoneLast4: phone.replace(/\D/g, '').slice(-4), email, publicToken: newToken(), homeLocationId: (await tx.location.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null }, select: { id: true } })).id
     // A visitor adding an address to someone else's record cannot change what the record already holds: a matching address is reused.
     const same = await tx.customerAddress.findFirst({ where: { customerId, address1: cleanText(input.address.address1, 200), postalCode: cleanText(input.address.postalCode, 12).toUpperCase().replace(/\s+/g, ' ') }, select: { id: true } })
     const address = same ? { addressId: same.id } : { address: { ...input.address, id: undefined, isDefault: false } }
@@ -243,7 +247,7 @@ const mine = async (prisma: PrismaClient, session: Session | undefined) => {
   return customer
 }
 
-const profileOf = (c: Awaited<ReturnType<typeof mine>>) => ({ customerId: c.id, firstName: c.firstName, lastName: c.lastName, phone: c.phone, email: c.email, smsOptIn: c.smsOptIn, emailOptIn: c.emailOptIn, marketingOptIn: c.marketingOptIn, creditBalanceAmount: c.creditBalanceAmount, preferences: c.preferences ?? {} })
+const profileOf = (c: Awaited<ReturnType<typeof mine>>) => ({ autoChargeScope: c.autoChargeScope, autoChargeConsentAt: c.autoChargeConsentAt?.toISOString() ?? null, smsConsentAt: c.smsConsentAt?.toISOString() ?? null, customerId: c.id, firstName: c.firstName, lastName: c.lastName, phone: c.phone, email: c.email, smsOptIn: c.smsOptIn, emailOptIn: c.emailOptIn, marketingOptIn: c.marketingOptIn, creditBalanceAmount: c.creditBalanceAmount, preferences: c.preferences ?? {} })
 
 export async function myProfile(prisma: PrismaClient, session: Session | undefined) {
   const db = guarded(prisma)
@@ -266,7 +270,7 @@ export async function updateMyProfile(prisma: PrismaClient, session: Session | u
   if (!phone && !email) throw new CommandError('Keep a mobile number or an email.')
   if (phone && phone.replace(/\D/g, '').length < 7) throw new CommandError('Enter a full phone number.')
   if (phone !== c.phone) { const clash = await findByContact(db, phone, '', c.id); if (clash) throw new CommandError('That number already belongs to another customer. Call us to merge the two.') }
-  const saved = await db.customer.update({ where: { id: c.id }, data: { firstName, lastName, phone, phoneLast4: phone.replace(/\D/g, '').slice(-4), email, ...(input.smsOptIn != null ? { smsOptIn: Boolean(input.smsOptIn) } : {}), ...(input.emailOptIn != null ? { emailOptIn: Boolean(input.emailOptIn) } : {}), ...(input.marketingOptIn != null ? { marketingOptIn: Boolean(input.marketingOptIn) } : {}) } })
+  const saved = await db.customer.update({ where: { id: c.id }, data: { firstName, lastName, phone, phoneLast4: phone.replace(/\D/g, '').slice(-4), email, ...(input.smsOptIn != null ? smsConsentData(s, Boolean(input.smsOptIn), 'account', c) : {}), ...(input.emailOptIn != null ? { emailOptIn: Boolean(input.emailOptIn) } : {}), ...(input.marketingOptIn != null ? { marketingOptIn: Boolean(input.marketingOptIn) } : {}) } })
   return profileOf(saved)
 }
 

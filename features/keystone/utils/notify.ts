@@ -89,7 +89,7 @@ export async function notify(prisma: PrismaClient, input: NotifyInput, known?: S
     const footer = [settings.name, settings.phone].filter(Boolean).join(' · ')
 
     const sms = { row: { ...refs, kind: input.kind, channel: 'sms' as const, to: phone, subject: '', body: smsText, link, deliveryKey: `${input.kind}:${input.key}:sms` }, skip:
-      !phone ? 'No mobile number on file.' : customer && !input.to && !customer.smsOptIn ? 'The customer has turned text messages off.' : !smsAdapter.isConfigured() ? 'Text messages are not set up on this site (TWILIO_ACCOUNT_SID).' : null,
+      !phone ? 'No mobile number on file.' : customer && !input.to && !customer.smsOptIn ? 'no_sms_consent: the customer has not agreed to text messages.' : !smsAdapter.isConfigured() ? 'Text messages are not set up on this site (TWILIO_ACCOUNT_SID).' : null,
       send: () => smsAdapter.send({ to: phone, text: smsText }) }
 
     const html = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:560px">${bodyText.split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}${link ? `<p><a href="${esc(link)}" style="display:inline-block;background:#1f2937;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(input.linkLabel || 'Open')}</a></p>` : ''}${footer ? `<p style="color:#666;font-size:13px">${esc(footer)}</p>` : ''}</div>`

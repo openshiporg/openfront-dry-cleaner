@@ -1,9 +1,10 @@
 import { list } from '@keystone-6/core'
-import { calendarDay, image, integer, json, relationship, text } from '@keystone-6/core/fields'
+import { calendarDay, image, integer, json, relationship, text, timestamp } from '@keystone-6/core/fields'
 
 import { permissions } from '../access'
 import { trackingFields } from './trackingFields'
-import { amount, choice, commandList, commandUi, configList, count, fieldKit, flag, longText, name, no, prismaExtras, requiredRelation, serverOnly } from './fields'
+import { amount, choice, commandList, commandUi, configList, count, fieldKit, flag, longText, name, no, prismaExtras, requiredRelation, serverOnly, userRef } from './fields'
+import { policyKeys, withEditedPolicies } from '../utils/policy-state'
 
 export const DEFAULT_UNCLAIMED_NOTICE = 'Items not collected within 90 days of the ready date may be disposed of as the law allows.'
 export const DEFAULT_TENDERS = ['cash', 'check', 'card_external', 'bank_transfer']
@@ -15,6 +16,24 @@ export const StoreSettings = list({
   graphql: { plural: 'StoreSettingsItems' },
   access: { operation: { query: permissions.canAccessDashboard, create: permissions.canManageSettings, update: permissions.canManageSettings, delete: no } },
   ui: { labelField: 'name', hideDelete: true },
+  hooks: {
+    // The settings screen saves through generic CRUD: a policy text a person changes is theirs from then on (a re-seed never touches it),
+    // and a change to the disposal rules takes back an earlier confirmation, so only `confirmDisposalRules` can confirm.
+    resolveInput: ({ operation, resolvedData, item, context }) => {
+      if (operation !== 'update' || !item) return resolvedData
+      const data: Record<string, unknown> = { ...resolvedData }
+      const changed = policyKeys.filter((k) => typeof data[k] === 'string' && data[k] !== (item as Record<string, unknown>)[k])
+      if (changed.length) {
+        data.policyTextState = withEditedPolicies((item as Record<string, unknown>).policyTextState, changed)
+        data.policyTextsUpdatedAt = new Date()
+        const by = (context.session as { itemId?: string } | undefined)?.itemId
+        if (by) data.policyTextsUpdatedBy = { connect: { id: by } }
+      }
+      const rules = ['disposalWaitingDays', 'disposalNoticeMethod', 'disposalRegionNote'] as const
+      if (rules.some((k) => k in data && data[k] !== (item as Record<string, unknown>)[k])) { data.disposalConfirmedAt = null; data.disposalConfirmedBy = { disconnect: true } }
+      return data
+    },
+  },
   fields: {
     // Identity
     name: text({ defaultValue: '' }),
@@ -61,7 +80,7 @@ export const StoreSettings = list({
     cashRoundingScope: choice(['cash_only', 'all'], 'cash_only'),
     // Payment
     counterPaymentTiming: choice(['at_pickup', 'at_dropoff'], 'at_pickup'),
-    autoChargeOnReady: choice(['never', 'delivery_only', 'all'], 'delivery_only'),
+    autoChargeOnReady: choice(['never', 'delivery_only', 'all'], 'never', { ui: { description: 'Charging a saved card when an order is ready also needs that customer\'s own consent to automatic charges.' } }),
     requireCardForPickup: flag(true, { ui: { description: 'Applies only while a card provider is connected.' } }),
     requirePaymentBeforeLockerCode: flag(true),
     chargeRetryDays: json({ defaultValue: [1, 4, 9] }),
@@ -85,11 +104,26 @@ export const StoreSettings = list({
     // Unclaimed
     pickupReminderDays: json({ defaultValue: [3, 10, 30, 60] }),
     unclaimedAfterDays: count(90),
-    unclaimedNoticeText: longText({ defaultValue: DEFAULT_UNCLAIMED_NOTICE }),
+    unclaimedNoticeText: longText(),
+    // Disposal rules: the merchant's own, confirmed by a manager. Nothing is sent or disposed of until `disposalConfirmedAt` is set.
+    disposalWaitingDays: count(0, { ui: { description: 'Days after the ready date before an uncollected order may be disposed of. Set by confirming the rules.' } }),
+    disposalNoticeMethod: choice(['text_and_email', 'letter', 'in_person', 'other'], 'text_and_email'),
+    disposalRegionNote: longText({ ui: { description: 'What your state or region requires for unclaimed garments, in your words.' } }),
+    disposalConfirmedBy: userRef(fieldKit.commandOnly),
+    disposalConfirmedAt: timestamp({ ...fieldKit.commandOnly }),
     // Ticket
     ticketFooterText: longText(),
+    // Policy texts: seeded with editable wording by onboarding, then the merchant's. Default wording is never consent.
     termsText: longText(),
+    privacyPolicyText: longText(),
     claimPolicyText: longText(),
+    smsConsentText: longText(),
+    autoChargeConsentText: longText(),
+    termsUrl: text({ ui: { description: 'Optional. When set, the storefront links here instead of its own terms page.' } }),
+    privacyPolicyUrl: text({ ui: { description: 'Optional. When set, the storefront links here instead of its own privacy page.' } }),
+    policyTextState: json({ defaultValue: {}, ...fieldKit.commandOnly }),
+    policyTextsUpdatedAt: timestamp({ ...fieldKit.commandOnly }),
+    policyTextsUpdatedBy: userRef(fieldKit.commandOnly),
     // Storefront
     heroHeadline: text(),
     heroSubhead: text(),

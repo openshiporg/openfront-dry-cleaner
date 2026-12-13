@@ -236,7 +236,13 @@ export async function claimDetail(prisma: PrismaClient, session: Session | undef
     garmentIds.length ? db.garment.findMany({ where: { id: { in: garmentIds } }, select: { id: true, code: true, description: true, conditionNotes: true, conditionText: true } }) : [],
     db.orderPhoto.findMany({ where: { orderId: claim.orderId, OR: [{ claimId: claim.id }, ...(garmentIds.length ? [{ garmentId: { in: garmentIds } }] : [])] }, select: { id: true, kind: true, byCustomer: true, garmentId: true }, take: 60 }),
   ])
-  return { ...claimCard(claim, settings, true), issue: claim.issue, pieces, photos: photos.map((p) => ({ ...p, url: `/api/files/order-photo/${p.id}` })) }
+  // The order's payments, so a refund to a payment can name the one the money goes back to.
+  const payments = await db.payment.findMany({ where: { allocations: { some: { orderId: claim.orderId } }, status: { in: ['succeeded', 'partially_refunded'] } }, select: { id: true, number: true, tender: true, status: true, amount: true, refundedAmount: true, capturedAt: true, allocations: { where: { orderId: claim.orderId }, select: { amount: true, refundedAmount: true } } }, orderBy: { createdAt: 'asc' }, take: 20 })
+  return {
+    ...claimCard(claim, settings, true), issue: claim.issue, pieces, photos: photos.map((p) => ({ ...p, url: `/api/files/order-photo/${p.id}` })),
+    payments: payments.map((p) => ({ paymentId: p.id, number: p.number, tender: p.tender, status: p.status, amount: p.amount, refundedAmount: p.refundedAmount, onThisOrderAmount: p.allocations.reduce((n, a) => n + a.amount, 0), refundableOnThisOrderAmount: p.allocations.reduce((n, a) => n + a.amount - a.refundedAmount, 0), capturedAt: p.capturedAt?.toISOString() ?? null, canRefundToCard: p.tender === 'card_online' || p.tender === 'card_on_file' })),
+    claimPolicyText: settings.claimPolicyText,
+  }
 }
 
 export async function openClaim(prisma: PrismaClient, session: Session | undefined, input: { orderId: string; kind: string; statement?: string | null; garmentIds?: string[] | null; issueId?: string | null }) {
@@ -249,7 +255,8 @@ export async function openClaim(prisma: PrismaClient, session: Session | undefin
     const ids = [...new Set((input.garmentIds ?? []).map((g) => cleanText(g, 64)).filter(Boolean))]
     if (ids.length && (await tx.garment.count({ where: { id: { in: ids }, orderId: order.id } })) !== ids.length) throw new CommandError('One of those pieces is not on this order.')
     const claim = await newClaim(tx, order, issueId, cleanText(input.kind, 20), cleanText(input.statement, 2000), ids, { userId: actor.userId, customer: false })
-    return { claimId: claim.id, replayed: !claim.fresh }
+    const token = (await tx.claim.findUniqueOrThrow({ where: { id: claim.id }, select: { publicToken: true } })).publicToken ?? (await tx.claim.update({ where: { id: claim.id }, data: { publicToken: newToken() }, select: { publicToken: true } })).publicToken
+    return { claimId: claim.id, replayed: !claim.fresh, publicPath: `/claim/${token}`, claimPath: `/claim/${token}` }
   })
 }
 
@@ -296,6 +303,8 @@ export async function offerClaimSettlement(prisma: PrismaClient, session: Sessio
   const outbox: Outbox = []
   const result = await onClaim(prisma, input.claimId, async (tx, claim, order) => {
     if (!['open', 'investigating', 'offered', 'rejected_by_customer'].includes(claim.status)) throw new CommandError(`This claim is ${claim.status.replace(/_/g, ' ')}, so it cannot be offered on.`)
+    // A claim without a link (an older row) gets one now, so staff can always open or copy the customer's page.
+    if (!claim.publicToken) claim = await tx.claim.update({ where: { id: claim.id }, data: { publicToken: newToken() } })
     if (input.waiveOrderCharges && (order.invoiceId || order.postedToAccountAt)) throw new CommandError('This order is billed to an account, so its charges cannot be waived here.')
     const garmentIds = rows.map((r) => cleanText(r.garmentId, 64)).filter(Boolean)
     if (garmentIds.length && (await tx.garment.count({ where: { id: { in: garmentIds }, orderId: order.id } })) !== garmentIds.length) throw new CommandError('One of those pieces is not on this order.')
@@ -321,7 +330,7 @@ export async function offerClaimSettlement(prisma: PrismaClient, session: Sessio
     await tx.claim.update({ where: { id: claim.id }, data: { status: 'offered', offeredAmount: offered, method, waiveOrderCharges: Boolean(input.waiveOrderCharges), offeredAt: now, handledById: actor.userId, acceptedAt: null, acceptedVia: 'none' } })
     await orderEvent(tx, { orderId: order.id, kind: 'issue', summary: `Claim ${claim.number}: offered ${fmtMoney(offered, settings)}${input.waiveOrderCharges ? ' and the order charges' : ''}`, data: { claimId: claim.id }, actorId: actor.userId })
     outbox.push({ kind: 'claim_offer', key: `${claim.id}:${now.getTime()}`, customerId: claim.customerId, orderId: order.id, claimId: claim.id, path: `/claim/${claim.publicToken}`, linkLabel: 'Read the offer', vars: { ticket: order.ticketNumber, amount: fmtMoney(offered, settings) } })
-    return { claimId: claim.id, status: 'offered', offeredAmount: offered, method, lines: lines.length }
+    return { claimId: claim.id, status: 'offered', offeredAmount: offered, method, lines: lines.length, publicPath: `/claim/${claim.publicToken}`, claimPath: `/claim/${claim.publicToken}` }
   }, session)
   await flush(prisma, outbox, settings)
   return result
@@ -339,7 +348,7 @@ export async function publicClaim(prisma: PrismaClient, input: { token: string }
   const found = await byToken(prisma, input.token)
   const db = guarded(prisma)
   const [claim, settings] = await Promise.all([db.claim.findUniqueOrThrow({ where: { id: found.id }, include: CLAIM_INCLUDE }), getSettings(db)])
-  return { claim: claimCard(claim, settings, false), store: { name: settings.name, phone: settings.phone, email: settings.email } }
+  return { claim: claimCard(claim, settings, false), claimPolicyText: settings.claimPolicyText, store: { name: settings.name, phone: settings.phone, email: settings.email } }
 }
 
 /** The customer accepts from the link (or says no). A second tap changes nothing. */

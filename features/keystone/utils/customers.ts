@@ -4,10 +4,11 @@ import type { Session } from '../access'
 import { normalisePhone } from '../models/people'
 import { CommandError, audit, cleanEmail, cleanText, getSettings, guarded, locks, newToken, requireStaff, transaction, wholeNumber, type Db } from './business'
 import { requireApproval } from './approvals'
+import { smsConsentData } from './consent'
 
 const CUSTOMER_CARD = {
   id: true, firstName: true, lastName: true, phone: true, email: true, alertNote: true, notes: true, preferences: true, creditBalanceAmount: true, orderCount: true,
-  lifetimeSpendAmount: true, lastOrderAt: true, standingDiscountBps: true, taxExempt: true, taxExemptNote: true, smsOptIn: true, emailOptIn: true, marketingOptIn: true, isActive: true,
+  lifetimeSpendAmount: true, lastOrderAt: true, standingDiscountBps: true, taxExempt: true, taxExemptNote: true, smsOptIn: true, smsConsentAt: true, smsConsentSource: true, autoChargeScope: true, autoChargeConsentAt: true, emailOptIn: true, marketingOptIn: true, isActive: true,
   priceList: { select: { id: true, name: true } }, businessAccount: { select: { id: true, name: true, accountNumber: true, status: true, requireReference: true, referenceLabel: true } },
   homeLocation: { select: { id: true, name: true } }, route: { select: { id: true, name: true } }, userId: true,
 } satisfies Prisma.CustomerSelect
@@ -83,7 +84,7 @@ export async function saveCustomer(prisma: PrismaClient, session: Session | unde
     ...(input.notes != null ? { notes: cleanText(input.notes, 4000) } : {}),
     ...(input.alertNote != null ? { alertNote: cleanText(input.alertNote, 300) } : {}),
     ...(input.preferences != null ? { preferences: cleanPreferences(input.preferences) } : {}),
-    ...(input.smsOptIn != null ? { smsOptIn: Boolean(input.smsOptIn) } : {}),
+    ...(input.smsOptIn != null ? smsConsentData(settings, Boolean(input.smsOptIn), 'counter', existing) : {}),
     ...(input.emailOptIn != null ? { emailOptIn: Boolean(input.emailOptIn) } : {}),
     ...(input.marketingOptIn != null ? { marketingOptIn: Boolean(input.marketingOptIn) } : {}),
     ...(input.homeLocationId !== undefined ? { homeLocationId: input.homeLocationId || null } : {}),

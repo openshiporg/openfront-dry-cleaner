@@ -7,6 +7,7 @@ import { CommandError, audit, cleanEmail, cleanText, getSettings, guarded, requi
 import { stripeConfigured } from '../../integrations/payment/stripe'
 import { cardsOn } from './cards'
 import { MESSAGE_TEMPLATES } from './notify'
+import { policyFacts, seedPolicyTexts } from './policies'
 import { MANUAL_PROVIDER, STRIPE_PROVIDER } from './payments'
 
 /**
@@ -217,8 +218,10 @@ export async function runOnboarding(prisma: PrismaClient, session: Session | und
       await tx.routeSlot.createMany({ data: weekdays.map((weekday) => ({ routeId: route.id, weekday, startTime: windowStart, endTime: windowEnd, maxBookings: wholeNumber(delivery.maxBookings ?? 10, 'Bookings per window', 1, 500) })) })
       routeId = route.id
     }
+    // Starting wording for the customer-facing texts, written from the details just saved. Texts a person already edited are kept.
+    const seeded = await seedPolicyTexts(tx, await getSettings(tx), await policyFacts(tx, await getSettings(tx)), { actorId: actor.userId })
     await audit(tx, { actorId: actor.userId, action: 'onboarding', subjectKind: 'StoreSettings', subjectId: '1', before, after: { name, timezone, services, trackingLevel, taxRateBps, delivery: Boolean(delivery) } })
-    return { locationId: location.id, locationCode: code, priceListId, products, routeId }
+    return { locationId: location.id, locationCode: code, priceListId, products, routeId, policyTextsSeeded: seeded }
   })
   return { ...result, cardPayments: await cardsOn(guarded(prisma)), next: '/dashboard/platform/pos' }
 }

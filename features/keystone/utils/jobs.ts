@@ -34,9 +34,15 @@ const JOBS: Record<string, (prisma: PrismaClient) => Promise<JobResult>> = {
     const db = guarded(prisma)
     if (!(await cardsOn(db))) return { retried: 0 }
     const due = await db.payment.findMany({ where: { status: 'failed', tender: 'card_on_file', nextRetryAt: { lte: new Date() } }, select: { id: true }, orderBy: { nextRetryAt: 'asc' }, take: 50 })
-    let paid = 0
-    for (const p of due) { const s = await retryCharge(prisma, p.id).catch(() => null); if (s?.status === 'succeeded') paid++ }
-    return { retried: due.length, paid }
+    let paid = 0, skipped = 0
+    for (const p of due) {
+      // A later try is an automatic charge: it needs the customer's agreement, like a charge on ready. Without it the payment stays failed and the customer pays by link.
+      const who = await db.payment.findUnique({ where: { id: p.id }, select: { customer: { select: { autoChargeScope: true } } } })
+      if (!who?.customer || who.customer.autoChargeScope === 'none') { await db.payment.updateMany({ where: { id: p.id }, data: { nextRetryAt: null } }); skipped++; continue }
+      const s = await retryCharge(prisma, p.id).catch(() => null)
+      if (s?.status === 'succeeded') paid++
+    }
+    return { retried: due.length - skipped, paid, skippedNoConsent: skipped }
   },
   /** Account invoices: each active account whose billing cycle has come round is invoiced and told. */
   async account_statements(prisma): Promise<JobResult> {

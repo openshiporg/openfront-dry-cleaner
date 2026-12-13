@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 
 import { permissions } from '../access'
 import { trackingFields } from './trackingFields'
-import { amount, choice, commandList, commandUi, count, fieldKit, flag, longText, name, no, requiredRelation } from './fields'
+import { amount, choice, commandList, commandUi, count, fieldKit, flag, longText, name, no, requiredRelation, userRef } from './fields'
 
 export const newPublicToken = () => randomBytes(24).toString('base64url')
 
@@ -32,8 +32,11 @@ export const Customer = list({
   access: { operation: { query: permissions.canAccessDashboard, create: permissions.canEditCustomers, update: permissions.canEditCustomers, delete: no } },
   hooks: {
     // The dashboard's customer form saves through generic CRUD, so the derived fields are kept here.
-    resolveInput: ({ operation, resolvedData }) => {
+    resolveInput: ({ operation, resolvedData, item }) => {
       const data: Record<string, unknown> = { ...resolvedData }
+      // Text consent switched on in the dashboard form is staff entry; the time is kept.
+      if (data.smsOptIn === true && !(item as { smsOptIn?: boolean } | undefined)?.smsOptIn) { data.smsConsentAt = new Date(); data.smsConsentSource = 'staff_entry'; data.smsOptOutAt = null }
+      if (data.smsOptIn === false && (item as { smsOptIn?: boolean } | undefined)?.smsOptIn) data.smsOptOutAt = new Date()
       if (typeof data.phone === 'string') {
         data.phone = normalisePhone(data.phone)
         data.phoneLast4 = (data.phone as string).replace(/\D/g, '').slice(-4)
@@ -62,7 +65,19 @@ export const Customer = list({
     businessAccount: relationship({ ref: 'BusinessAccount.customers' }),
     route: relationship({ ref: 'Route.customers' }),
     addresses: relationship({ ref: 'CustomerAddress.customer', many: true }),
-    smsOptIn: flag(true),
+    // Texts are opt-in. Where and when the customer agreed, and the words they saw, are kept with the choice.
+    smsOptIn: flag(false),
+    smsConsentAt: timestamp(fieldKit.commandOnly),
+    smsConsentSource: choice(['none', 'pickup_form', 'account', 'counter', 'staff_entry'], 'none', fieldKit.commandOnly),
+    smsConsentText: longText(fieldKit.commandOnly),
+    smsOptOutAt: timestamp(fieldKit.commandOnly),
+    // Saving a card is not consent to charge it. This is: given by the customer (or by staff with the customer present, with a note).
+    autoChargeScope: choice(['none', 'delivery_only', 'always'], 'none', fieldKit.commandOnly),
+    autoChargeConsentAt: timestamp(fieldKit.commandOnly),
+    autoChargeConsentText: longText(fieldKit.commandOnly),
+    autoChargeConsentSource: choice(['none', 'account', 'staff'], 'none', fieldKit.commandOnly),
+    autoChargeConsentNote: text(fieldKit.commandOnly),
+    autoChargeConsentBy: userRef(fieldKit.commandOnly),
     emailOptIn: flag(true),
     marketingOptIn: flag(false),
     creditBalanceAmount: amount(fieldKit.commandOnly),

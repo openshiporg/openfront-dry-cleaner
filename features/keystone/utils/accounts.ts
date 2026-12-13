@@ -80,18 +80,20 @@ export async function accountSummary(prisma: PrismaClient, session: Session | un
   const db = guarded(prisma)
   const id = cleanText(input.accountId, 64)
   const [account, settings, open, invoices] = await Promise.all([
-    db.businessAccount.findUnique({ where: { id }, include: { contacts: { select: { id: true, name: true, email: true, phone: true, canPlaceOrders: true, canViewInvoices: true, canPay: true } } } }),
+    db.businessAccount.findUnique({ where: { id }, include: { contacts: { select: { id: true, name: true, email: true, phone: true, canPlaceOrders: true, canViewInvoices: true, canPay: true, userId: true } } } }),
     getSettings(db),
     db.order.findMany({ where: { businessAccountId: id, postedToAccountAt: { not: null }, invoiceId: null, status: { notIn: ['cancelled', 'disposed'] } }, select: { id: true, ticketNumber: true, accountReference: true, totalAmount: true, readyAt: true, completedAt: true }, orderBy: { postedToAccountAt: 'asc' }, take: 300 }),
     db.invoice.findMany({ where: { businessAccountId: id }, orderBy: { createdAt: 'desc' }, take: 50 }),
   ])
+  // The orders on each invoice, so the account page can show what a bill is made of.
+  const onInvoices = invoices.length ? await db.order.findMany({ where: { invoiceId: { in: invoices.map((i) => i.id) } }, select: { id: true, invoiceId: true, ticketNumber: true, accountReference: true, totalAmount: true, status: true, readyAt: true }, orderBy: { readyAt: 'asc' }, take: 2000 }) : []
   if (!account) throw new CommandError('That account was not found.')
   const today = businessDay(settings)
   const { stripeCustomerId: _secret, ...safe } = account
   return {
-    account: { ...safe, createdAt: undefined, updatedAt: undefined },
+    account: { ...safe, contacts: safe.contacts.map(({ userId, ...c }) => ({ ...c, contactId: c.id, hasLogin: Boolean(userId) })), createdAt: undefined, updatedAt: undefined },
     unbilled: { count: open.length, totalAmount: open.reduce((n, o) => n + o.totalAmount, 0), orders: open.map((o) => ({ orderId: o.id, ticketNumber: o.ticketNumber, accountReference: o.accountReference, totalAmount: o.totalAmount, readyAt: o.readyAt?.toISOString() ?? null })) },
-    invoices: invoices.map((i) => invoiceCard(i, today)),
+    invoices: invoices.map((i) => { const mine = onInvoices.filter((o) => o.invoiceId === i.id); return { ...invoiceCard(i, today, mine.length), orders: mine.map((o) => ({ orderId: o.id, ticketNumber: o.ticketNumber, accountReference: o.accountReference, totalAmount: o.totalAmount, status: o.status, readyAt: o.readyAt?.toISOString() ?? null })) } }),
     overdueAmount: invoices.filter((i) => OPEN_INVOICE.includes(i.status) && i.dueDate && dateToDay(i.dueDate)! < today).reduce((n, i) => n + i.balanceAmount, 0),
   }
 }

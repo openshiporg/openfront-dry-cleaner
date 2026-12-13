@@ -60,7 +60,7 @@ Shared shapes:
 | P6, P4 | `startCounterCheckout` (mutation) | staff, `canTakePayments` | `orderIds: [ID!]!` | `PayPage`; returns to `/track/<token>?paid=…`. Show `url` as a QR code or send it. Asking again for the same orders returns the same page |
 | S5, S6 | `payByToken` (mutation) | public | `token: String!` (an order's tracking token), `orderIds: [ID!]` (same customer's other orders; default the token's order), `tipAmount: Int` | `PayPage`; returns to `/track/<token>?paid=…` |
 | S5, S6 | `confirmPaymentReturn` (mutation) | public | `sessionId: String!` | `{ status, amount, number, purpose, tickets: [String], balanceAmount }` |
-| S6 | `payMyOrders` (mutation) | signed-in customer | `orderIds: [ID!]!`, `method: String!` (`card_on_file`, `card_online`, `account_credit`), `tipAmount: Int`, `cardId: ID`, `idempotencyKey: String` (required unless `card_online`) | `card_online`: `PayPage` (returns to `/account/orders?paid=…`); otherwise `PaymentSummary` |
+| S6 | `payMyOrders` (mutation) | signed-in customer | `orderIds: [ID!]!`, `method: String!` (`card_on_file`, `card_online`, `account_credit`), `tipAmount: Int`, `cardId: ID`, `idempotencyKey: String` (required unless `card_online`) | `card_online`: `PayPage` (returns to `/account/orders?paid=…`); otherwise `PaymentSummary` plus `appliedAmount` (what this payment took; for `account_credit` the credit used) and `remainingAmount` (still owed on those orders) |
 | P6, P4 | `chargeCardOnFile` (mutation) | staff, `canTakePayments` | `orderIds: [ID!]!`, `cardId: ID` (default the customer's default card), `idempotencyKey: String!` | `PaymentSummary`. `failed` = declined (customer is sent a pay link, retried on the retry days); `unknown` = no answer yet, use `settlePayment` |
 | P4, P1 | `retryCardCharge` (mutation) | staff, `canTakePayments` | `paymentId: ID!` | `PaymentSummary` |
 | P4, P1 | `settlePayment` (mutation) | staff, `canTakePayments` | `paymentId: ID!` | `PaymentSummary`. Reads the payment back from Stripe; never charges |
@@ -227,3 +227,27 @@ Every command returns `CommandResult`. "Manager" is `canApproveMoney`; a lower r
 
 Routes: `GET /api/print/invoice/<id>` (staff, or `?token=<invoice public token>`).
 Jobs: `account_statements`, `overdue_invoices` (one reminder per week), `unclaimed_orders` (reminders on `pickupReminderDays`, `ready` to `unclaimed` after `unclaimedAfterDays`).
+
+## Pass 2: account admin, claim links, consent, policy wording
+
+All are named commands with the usual `CommandResult`. Rights are checked inside the command.
+
+| Command | Who | Input | Result and notes |
+|---|---|---|---|
+| `listBusinessAccounts` (query) | staff, `canManageAccounts` | `query`, `status`, `take` | `{ accounts: [{ id, accountNumber, name, status, balanceAmount, contactCount, ... }] }` |
+| `saveBusinessAccount` (mutation) | `canManageAccounts` | `input: AccountInput` (`id` to edit, none to create; terms, billing cycle, discount, credit limit, tax exemption, auto-charge) | `{ accountId, accountNumber }`. A new account gets the next number |
+| `saveAccountContact` (mutation) | `canManageAccounts` | `input: { id?, accountId, name, email, phone, canPlaceOrders, canViewInvoices, canPay, login?: { password }, removeLogin? }` | Gives a contact a customer login linked to the account with pay rights. `accountSummary` contacts now carry `contactId` and `hasLogin`; each invoice carries `orders` |
+| `removeAccountContact` (mutation) | `canManageAccounts` | `contactId` | The login is switched off |
+| `claimDetail` (query) | staff | `claimId` | Now also `payments` (what a refund-to-payment settle can pick, with refundable amounts) and `claimPolicyText`. `publicToken`, `publicPath` and `claimPath` are present. `offerClaimSettlement` and the claim-creation command return `publicPath` and `claimPath` |
+| `payMyOrders` (mutation) | customer | as before | Result now has `appliedAmount` and `remainingAmount` |
+| `policyTexts` (query) | `canManageSettings` | | The six texts with `edited` and `isShippedWording`, and the two links |
+| `savePolicyTexts` / `resetPolicyText` / `reseedPolicyTexts` (mutations) | `canManageSettings` | `input: PolicyTextsInput`; `key`; none | Any edit marks a text as the merchant's, stamps `policyTextsUpdatedAt/By`, and a reseed never overwrites it. Reset puts back the shipped wording |
+| `publicStore` (query) | public | | Now returns `termsText`, `privacyPolicyText`, `claimPolicyText`, `unclaimedNoticeText`, `smsConsentText`, `autoChargeConsentText`, `termsUrl`, `privacyPolicyUrl`, `smsConsentTextId`, `autoChargeConsentTextId` |
+| `setMySmsConsent` (mutation) | customer | `optIn` | The unsubscribe on the account page. Stores when, where (`account`) and the words shown |
+| `setCustomerSmsConsent` (mutation) | counter/customers staff | `customerId`, `optIn`, `source` (`counter`, `staff_entry`), `note` | The staff toggle |
+| `startGuestPickup` | public | new `smsConsent: Boolean` | The ticked box (`pickup_form`). `updateMyProfile` and `saveCustomer` record `smsConsent*` too |
+| `setAutoChargeConsent` (mutation) | customer | `scope` (`delivery_only`, `always`, `none`), `textId` (`publicStore.autoChargeConsentTextId`) | Needs a saved card and the id of the wording shown. `none` withdraws |
+| `setCustomerAutoChargeConsent` (mutation) | `canTakePayments` | `customerId`, `scope`, `textId`, `note` (required to give) | On the customer's behalf, with a note |
+| `disposalRules` (query), `confirmDisposalRules` (mutation) | staff / manager | `waitingDays`, `noticeMethod`, `stateOrRegionNote` | Until a manager confirms, `sendUnclaimedNotice` and `disposeUnclaimedOrder` refuse with "Confirm your unclaimed garment rules in settings first". The `unclaimedOrders` list returns `rulesConfirmed` |
+
+Texts: `Customer.smsOptIn` is false by default; a text to someone who has not agreed is logged `skipped` with `no_sms_consent`. Saving a card records no charge consent. `autoChargeOnReady` defaults to `never`; an automatic charge (on ready, and the retry job) happens only for a customer whose `autoChargeScope` allows it. Staff `chargeCardOnFile` is unchanged.

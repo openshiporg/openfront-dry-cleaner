@@ -10,10 +10,11 @@ import { runAllJobs } from '../../features/keystone/utils/jobs'
 import { createCounterOrder } from '../../features/keystone/utils/orders'
 import { recordPayment } from '../../features/keystone/utils/payments'
 import { refundPayment, settleRefund } from '../../features/keystone/utils/refunds'
-import { chargeCardOnFile, confirmPaymentReturn, payByToken, retryCharge, settlePayment, startCounterCheckout } from '../../features/keystone/utils/settlement'
+import { chargeCardOnFile, confirmPaymentReturn, payByToken, payMyOrders, retryCharge, settlePayment, startCounterCheckout } from '../../features/keystone/utils/settlement'
 import { findPayments, paymentDetail } from '../../features/keystone/utils/views'
 import { markReady } from '../../features/keystone/utils/workflow'
-import { key, makeCustomer, makeStore, order, prisma, type Store } from './helpers'
+import { CUSTOMER_ROLE } from '../../features/keystone/access'
+import { key, makeCustomer, makeStaff, makeStore, order, prisma, type Store } from './helpers'
 import { stripeBoundary, type StripeBoundary } from './stripe-boundary'
 
 /**
@@ -207,8 +208,14 @@ test('a declined card: failed payment, customer told with a pay link, retried on
   const posts = stripe.count('POST', '/payment_intents')
   await runAllJobs(prisma as never, ['retry_charges'])
   assert.equal(stripe.count('POST', '/payment_intents'), posts)
-  stripe.state.nextCharge = 'decline'
+  // No agreement to automatic charges: the job does not try again (the customer pays by link); the staff retry below still works.
   await prisma.payment.update({ where: { id: declined.paymentId }, data: { nextRetryAt: new Date(Date.now() - 1000) } })
+  const refused = await runAllJobs(prisma as never, ['retry_charges'])
+  assert.equal((refused.jobs[0].result as { skippedNoConsent: number }).skippedNoConsent, 1)
+  assert.equal(stripe.count('POST', '/payment_intents'), posts)
+  await prisma.payment.update({ where: { id: declined.paymentId }, data: { nextRetryAt: new Date(Date.now() - 1000) } })
+  await prisma.customer.update({ where: { id: c.id }, data: { autoChargeScope: 'always' } })
+  stripe.state.nextCharge = 'decline'
   await runAllJobs(prisma as never, ['retry_charges'])
   const second = await payment(declined.paymentId)
   assert.equal(second.attempt, 2)
@@ -241,6 +248,11 @@ test('charge on ready follows the store setting and never blocks the order', asy
   await markReady(prisma, store.counter.session, { orderIds: [o.orderId], rackLabel: 'A1' })
   assert.equal((await order(o.orderId)).paymentStatus, 'unpaid', 'setting is never')
   await prisma.storeSettings.update({ where: { id: 1 }, data: { autoChargeOnReady: 'all' } })
+  // A saved card alone is not consent: with the setting on, this customer still owes.
+  const o1 = await newOrder(c.id, 'Pants')
+  await markReady(prisma, store.counter.session, { orderIds: [o1.orderId], rackLabel: 'A0' })
+  assert.equal((await order(o1.orderId)).paymentStatus, 'unpaid', 'no consent to automatic charges')
+  await prisma.customer.update({ where: { id: c.id }, data: { autoChargeScope: 'always' } })
   const o2 = await newOrder(c.id, 'Skirt')
   const o3 = await newOrder(c.id, 'Tie')
   await markReady(prisma, store.counter.session, { orderIds: [o2.orderId], rackLabel: 'A2' })
@@ -432,4 +444,21 @@ test('day close: expected cash from the day, payouts, over/short; a closed day t
   const reopened = await reopenDay(prisma, store.manager.session, { dayCloseId: closed.dayCloseId, reason: 'A check was left out' })
   assert.equal(reopened.status, 'reopened')
   assert.equal((await prisma.auditEvent.count({ where: { action: { in: ['day_closed', 'day_reopened'] }, subjectId: closed.dayCloseId } })), 2)
+})
+
+test('payMyOrders with credit says how much credit was taken and what is still owed', async () => {
+  const c = await makeCustomer(store)
+  const login = await makeStaff(CUSTOMER_ROLE)
+  await prisma.customer.update({ where: { id: c.id }, data: { userId: login.user.id } })
+  await sellCredit(prisma, store.counter.session, { customerId: c.id, locationId: store.locationId, amount: 1000, tender: 'cash', idempotencyKey: key() } as never)
+  const o = await newOrder(c.id, 'Dress')
+  const k = key()
+  const part = (await payMyOrders(prisma, login.session, { orderIds: [o.orderId], method: 'account_credit', idempotencyKey: k })) as { appliedAmount: number; remainingAmount: number; amount: number }
+  assert.equal(part.appliedAmount, part.amount)
+  assert.ok(part.appliedAmount > 0 && part.appliedAmount <= 1000 + Math.round(1000 * 0.1))
+  assert.equal(part.remainingAmount, o.totalAmount - part.appliedAmount)
+  assert.ok(part.remainingAmount > 0, 'the credit did not cover the whole order')
+  // Same key again: the same payment, the same answer.
+  const again = (await payMyOrders(prisma, login.session, { orderIds: [o.orderId], method: 'account_credit', idempotencyKey: k })) as { appliedAmount: number; remainingAmount: number }
+  assert.deepEqual([again.appliedAmount, again.remainingAmount], [part.appliedAmount, part.remainingAmount])
 })

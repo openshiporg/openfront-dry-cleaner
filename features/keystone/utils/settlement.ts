@@ -7,6 +7,7 @@ import { STRIPE_CODE, adapterFor, cardCustomer, providerCustomerId, requireCards
 import { applyInvoicePayment } from './accounts'
 import { writeCredit } from './ledger'
 import { fmtMoney, flush, type Outbox } from './notify'
+import { mayChargeAutomatically } from './consent'
 import { payableOrders } from './payments'
 import { recalcOrder } from './pricing'
 
@@ -376,11 +377,13 @@ export async function autoChargeReady(prisma: PrismaClient, orderIds: string[]) 
     const db = guarded(prisma)
     const settings = await getSettings(db)
     if (settings.autoChargeOnReady === 'never' || !orderIds.length) return
-    const orders = await db.order.findMany({ where: { id: { in: orderIds }, status: 'ready', balanceAmount: { gt: 0 }, invoiceId: null, postedToAccountAt: null, businessAccountId: null, needsDetail: false, ...(settings.autoChargeOnReady === 'delivery_only' ? { channel: { not: 'counter' } } : {}), customer: { savedCards: { some: { status: 'active' } } } }, select: { id: true, customerId: true, readyAt: true } })
-    if (!orders.length) return
+    const orders = await db.order.findMany({ where: { id: { in: orderIds }, status: 'ready', balanceAmount: { gt: 0 }, invoiceId: null, postedToAccountAt: null, businessAccountId: null, needsDetail: false, ...(settings.autoChargeOnReady === 'delivery_only' ? { channel: { not: 'counter' } } : {}), customer: { savedCards: { some: { status: 'active' } }, autoChargeScope: { not: 'none' } } }, select: { id: true, customerId: true, readyAt: true, channel: true, customer: { select: { autoChargeScope: true } } } })
+    // Saving a card is not consent to charge it: only a customer who agreed to automatic charges (and for this kind of order) is charged.
+    const allowed = orders.filter((o) => mayChargeAutomatically(o.customer, o.channel, settings.autoChargeOnReady))
+    if (!allowed.length) return
     const { cardsOn } = await import('./cards')
     if (!(await cardsOn(db))) return
-    for (const o of orders) await chargeOrders(prisma, { orderIds: [o.id], idempotencyKey: `auto-ready:${o.id}:${o.readyAt?.getTime() ?? 0}` }).catch((error) => console.error('[dry-cleaner] charge on ready failed', error instanceof Error ? error.message : 'unknown'))
+    for (const o of allowed) await chargeOrders(prisma, { orderIds: [o.id], idempotencyKey: `auto-ready:${o.id}:${o.readyAt?.getTime() ?? 0}` }).catch((error) => console.error('[dry-cleaner] charge on ready failed', error instanceof Error ? error.message : 'unknown'))
   } catch (error) {
     console.error('[dry-cleaner] charge on ready failed', error instanceof Error ? error.message : 'unknown')
   }
@@ -393,9 +396,11 @@ export async function payMyOrders(prisma: PrismaClient, session: Session | undef
   const db = guarded(prisma)
   const { customer } = await cardCustomer(db, session)
   const method = cleanText(input.method, 30)
-  if (method === 'card_on_file') return chargeOrders(prisma, { orderIds: input.orderIds, cardId: input.cardId, idempotencyKey: requireKey(input.idempotencyKey), expectCustomerId: customer.id, tipAmount: input.tipAmount })
+  // `appliedAmount` is what this payment took (for credit: how much credit was used), `remainingAmount` what is still owed on those orders.
+  const withTotals = (p: PaymentSummary) => ({ ...p, appliedAmount: p.amount, remainingAmount: p.orders.reduce((n, o) => n + Math.max(o.balanceAmount, 0), 0) })
+  if (method === 'card_on_file') return withTotals(await chargeOrders(prisma, { orderIds: input.orderIds, cardId: input.cardId, idempotencyKey: requireKey(input.idempotencyKey), expectCustomerId: customer.id, tipAmount: input.tipAmount }))
   if (method === 'card_online') return openOrderCheckout(prisma, { orderIds: input.orderIds, expectCustomerId: customer.id, tipAmount: input.tipAmount, successPath: '/account/orders?paid={CHECKOUT_SESSION_ID}', cancelPath: '/account/orders' })
-  if (method === 'account_credit') return payWithCredit(prisma, { orderIds: input.orderIds, customerId: customer.id, idempotencyKey: requireKey(input.idempotencyKey) })
+  if (method === 'account_credit') return withTotals(await payWithCredit(prisma, { orderIds: input.orderIds, customerId: customer.id, idempotencyKey: requireKey(input.idempotencyKey) }))
   throw new CommandError('Choose how to pay.')
 }
 
