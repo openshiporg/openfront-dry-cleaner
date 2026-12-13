@@ -6,6 +6,8 @@ import { cardConsentText, providerCustomerId, startCardSetup } from '../../featu
 import { createCounterOrder } from '../../features/keystone/utils/orders'
 import { refundPayment } from '../../features/keystone/utils/refunds'
 import { chargeCardOnFile, confirmPaymentReturn, settlePayment, startCounterCheckout } from '../../features/keystone/utils/settlement'
+import { setCustomerAutoChargeConsent, textId } from '../../features/keystone/utils/consent'
+import { markReady } from '../../features/keystone/utils/workflow'
 import { key, makeCustomer, makeStore, order, prisma, type Store } from './helpers'
 
 /**
@@ -137,4 +139,35 @@ test('Stripe: a charge whose answer never arrives is found again at Stripe and s
   assert.equal(after.paymentStatus, 'paid')
   assert.equal(after.paidAmount, o.totalAmount)
   assert.equal(after.allocations.length, 1)
+})
+
+test('Stripe: marking an order ready charges a saved card only after the customer agreed to automatic charges', { skip }, async () => {
+  await prisma.storeSettings.update({ where: { id: 1 }, data: { autoChargeOnReady: 'all' } })
+  try {
+    const c = await customerWithCard('pm_card_visa')
+    // A saved card alone: Ready leaves the order unpaid and makes no charge.
+    const first = await newOrder(c.id, 'Dress')
+    await markReady(prisma, store.counter.session, { orderIds: [first.orderId], rackLabel: 'F1' })
+    const unpaid = await order(first.orderId)
+    assert.equal(unpaid.status, 'ready')
+    assert.equal(unpaid.paymentStatus, 'unpaid')
+    assert.equal(await prisma.payment.count({ where: { allocations: { some: { orderId: first.orderId } } } }), 0)
+    assert.equal(await prisma.payment.count({ where: { customerId: c.id } }), 0)
+
+    // The customer agrees, in person, to the exact words; the next Ready is charged.
+    const words = (await prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } })).autoChargeConsentText
+    await setCustomerAutoChargeConsent(prisma as never, store.counter.session, { customerId: c.id, scope: 'always', textId: textId(words), note: 'agreed in person at the counter' })
+    const second = await newOrder(c.id, 'Pants')
+    await markReady(prisma, store.counter.session, { orderIds: [second.orderId], rackLabel: 'F2' })
+    let paid = await order(second.orderId)
+    for (let i = 0; i < 20 && paid.paymentStatus !== 'paid'; i++) { await new Promise((r) => setTimeout(r, 1000)); paid = await order(second.orderId) }
+    assert.equal(paid.paymentStatus, 'paid')
+    assert.equal(paid.paidAmount, second.totalAmount)
+    const row = await prisma.payment.findFirstOrThrow({ where: { allocations: { some: { orderId: second.orderId } } } })
+    assert.match(row.providerPaymentId, /^pi_/)
+    assert.equal((await order(first.orderId)).paymentStatus, 'unpaid')
+    console.log(`auto charge proof: customer ${c.id} (${(await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).stripeCustomerId}); not charged order ${unpaid.ticketNumber} ${first.orderId}; charged order ${paid.ticketNumber} ${second.orderId} payment ${row.id} ${row.number} ${row.providerPaymentId}`)
+  } finally {
+    await prisma.storeSettings.update({ where: { id: 1 }, data: { autoChargeOnReady: 'never' } })
+  }
 })
