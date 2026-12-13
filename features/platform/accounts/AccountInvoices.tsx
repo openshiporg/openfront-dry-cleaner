@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { Input, Choice, Field, Section, Status, inputClass, label, useFormat } from '../lib/ui'
 import { Act, cents, dollars } from './Act'
 
@@ -44,6 +45,21 @@ export function AccountInvoices({ accountId, unbilled, invoices }: { accountId: 
             {i.sentAt ? ' · sent' : i.status !== 'draft' && i.status !== 'void' ? ' · not sent yet' : ''}
           </p>
           {i.voidReason && <p className="text-sm">Voided: {i.voidReason}</p>}
+          {i.orders?.length > 0 && (
+            <details className="rounded-md border px-3" data-testid="invoice-orders">
+              <summary className="min-h-11 cursor-pointer text-sm leading-[2.75rem]">{i.orders.length} order{i.orders.length === 1 ? '' : 's'} on this invoice</summary>
+              <ul className="grid gap-1 pb-3 text-sm">
+                {i.orders.map((o: any) => (
+                  <li key={o.orderId} className="flex flex-wrap justify-between gap-2">
+                    <Link className="underline" href={'/dashboard/platform/orders/' + o.orderId}>Ticket {o.ticketNumber}</Link>
+                    <span>{o.accountReference || ''}</span>
+                    <span>{label(o.status)}</span>
+                    <span>{money(o.totalAmount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="flex flex-wrap items-start gap-3">
             <a className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm underline" href={i.printPath} target="_blank" rel="noreferrer">Print invoice</a>
             {i.status === 'draft' && <Act compact op="issueInvoice" vars={{ invoiceId: i.invoiceId, send: true }} label="Issue and send" />}

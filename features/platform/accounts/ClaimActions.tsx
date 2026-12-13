@@ -112,10 +112,11 @@ export function ClaimActions({ claim: c, garments, allPayments }: { claim: any; 
             values={(f) => ({ paymentId: String(f.get('paymentId') || '') || undefined, reference: String(f.get('reference') || '') })}
             approval={c.method === 'refund_to_payment' ? { action: 'refund', subjectId: undefined, amount: c.offeredAmount } : { action: 'credit_adjust', subjectId: c.claimId, amount: c.offeredAmount }}
           >
-            {c.method === 'refund_to_payment' && c.offeredAmount > 0 && (
+            {c.method === 'refund_to_payment' && c.offeredAmount > 0 && !allPayments.length && <p className="text-sm">No payment on this order has money left to refund. Change the offer to another way of paying.</p>}
+            {c.method === 'refund_to_payment' && c.offeredAmount > 0 && allPayments.length > 0 && (
               <Field label="Refund to this payment">
                 <Choice name="paymentId" defaultValue={allPayments[0]?.id}>
-                  {allPayments.map((p) => <option key={p.id} value={p.id}>{p.number} · {label(p.tender)} · {money(p.amount)}</option>)}
+                  {allPayments.map((p) => <option key={p.id} value={p.id}>{p.number} · {label(p.tender)} · {money(p.amount)} refundable</option>)}
                 </Choice>
               </Field>
             )}

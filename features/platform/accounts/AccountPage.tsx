@@ -5,10 +5,18 @@ import { money, label } from '../lib/format'
 import { readOp } from './ops'
 import { AccountInvoices } from './AccountInvoices'
 import { StatementsButton } from './StatementsButton'
+import { AccountTerms } from './AccountTerms'
+import { AccountContacts } from './AccountContacts'
+import { keystoneClient } from '@/features/dashboard/lib/keystoneClient'
 
 export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [r, status] = await Promise.all([readOp('accountSummary', { accountId: id }), readOp('setupStatus')])
+  const [r, status, pl] = await Promise.all([
+    readOp('accountSummary', { accountId: id }),
+    readOp('setupStatus'),
+    keystoneClient<{ priceLists: { id: string; name: string }[] }>('query { priceLists(where: { isActive: { equals: true } }, orderBy: [{ name: asc }], take: 50) { id name } }'),
+  ])
+  const lists = pl.success ? pl.data.priceLists || [] : []
   const s = status.data || {}
   if (!r.success) return <Page title="Account" settings={s} error={r.error} />
   const { account: a, unbilled, invoices, overdueAmount } = r.data
@@ -36,14 +44,13 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           <div><dt className="text-muted-foreground">Billing email</dt><dd>{a.billingEmail || 'Not set'}</dd></div>
         </dl>
         {a.notes && <p className="text-sm">{a.notes}</p>}
+        <details className="rounded-lg border p-3">
+          <summary className="min-h-11 cursor-pointer text-sm font-medium leading-[2.75rem]">Edit terms</summary>
+          <div className="pt-3"><AccountTerms account={a} priceLists={lists} /></div>
+        </details>
       </Section>
       <Section title="Contacts">
-        {!a.contacts?.length && <p className="text-sm">No contacts yet.</p>}
-        {a.contacts?.map((c: any) => (
-          <p key={c.id} className="text-sm">
-            <b>{c.name}</b> · {c.email}{c.phone ? ' · ' + c.phone : ''} · {[c.canPlaceOrders && 'orders', c.canViewInvoices && 'invoices', c.canPay && 'pays'].filter(Boolean).join(', ') || 'no permissions'}
-          </p>
-        ))}
+        <AccountContacts accountId={a.id} contacts={a.contacts || []} />
       </Section>
       <Section title="Orders not yet invoiced">
         {!unbilled.orders.length && <p className="text-sm">Nothing waiting to be billed.</p>}

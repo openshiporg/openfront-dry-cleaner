@@ -4,6 +4,7 @@ import { Section, Status } from '../lib/ui'
 import { money, label } from '../lib/format'
 import { readOp } from './ops'
 import { ClaimActions } from './ClaimActions'
+import { ClaimLink } from './ClaimLink'
 
 export default async function ClaimPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -60,12 +61,32 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
           </p>
         ) : null}
         {c.denialReason && <p className="text-sm">Denied: {c.denialReason}</p>}
-        {c.publicPath && ['offered', 'accepted'].includes(c.status) && <p className="text-sm">Customer page: <a className="underline" href={c.publicPath} target="_blank" rel="noreferrer">{c.publicPath}</a></p>}
       </Section>
+      {c.publicPath && (
+        <Section title="Customer's claim page">
+          <p className="text-sm">The customer follows the claim here, reads the claims rules and answers an offer. Send them this link.</p>
+          <ClaimLink path={c.publicPath} />
+        </Section>
+      )}
+      <Section title="Payments on this order">
+        {!c.payments?.length && <p className="text-sm">No payments on this order. A refund to a payment is not possible; settle by credit, cash or check.</p>}
+        {c.payments?.map((p: any) => (
+          <p key={p.paymentId} className="flex flex-wrap justify-between gap-2 border-b pb-2 text-sm" data-testid="claim-payment">
+            <span>{p.number} · {label(p.tender)} · {label(p.status)}{p.capturedAt ? ' · ' + new Intl.DateTimeFormat(s.locale || 'en-US', { timeZone: s.timezone || 'America/New_York', dateStyle: 'medium' }).format(new Date(p.capturedAt)) : ''}</span>
+            <span>{fmt(p.onThisOrderAmount)} on this order · <b>{fmt(p.refundableOnThisOrderAmount)} can be refunded</b>{p.canRefundToCard ? ' to the card' : ''}</span>
+          </p>
+        ))}
+      </Section>
+      {c.claimPolicyText && (
+        <details className="rounded-lg border p-4">
+          <summary className="min-h-11 cursor-pointer text-sm font-medium leading-[2.75rem]">Your claims rules (what the customer sees)</summary>
+          <p className="whitespace-pre-line pt-2 text-sm">{c.claimPolicyText}</p>
+        </details>
+      )}
       <ClaimActions
         claim={c}
         garments={(order?.data?.order?.garments || []).map((g: any) => ({ id: g.id, code: g.code, description: g.description }))}
-        allPayments={(order?.data?.order?.allocations || []).filter((a: any) => ['succeeded', 'partially_refunded'].includes(a.payment.status)).map((a: any) => ({ id: a.payment.id, number: a.payment.number, tender: a.payment.tender, amount: a.amount }))}
+        allPayments={(c.payments || []).filter((p: any) => p.refundableOnThisOrderAmount > 0).map((p: any) => ({ id: p.paymentId, number: p.number, tender: p.tender, amount: p.refundableOnThisOrderAmount }))}
       />
     </Page>
   )
