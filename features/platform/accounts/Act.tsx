@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Field, Input, inputClass } from '../lib/ui'
-import { runOp } from './ops'
+import { runOp } from './run'
 
 export const cents = (f: FormData, k: string) => Math.round(Number(f.get(k) || 0) * 100)
 export const dollars = (n: number) => (n / 100).toFixed(2)

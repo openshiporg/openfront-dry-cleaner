@@ -11,6 +11,7 @@ export function ReportIssue({ orderId, ticketNumber, pieces, canClaim, redoable,
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const toggle = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)))
+  const [wantClaim, setWantClaim] = useState(false)
   const [claimIssue, setClaimIssue] = useState<string>('')
   const [made, setMade] = useState<{ orderId: string; ticketNumber: string } | null>(null)
   const openIssues = issues.filter((i) => i.status === 'open')
@@ -22,7 +23,7 @@ export function ReportIssue({ orderId, ticketNumber, pieces, canClaim, redoable,
           op="reportIssue"
           vars={{ orderId }}
           label="Report issue"
-          values={(f) => ({ kind: String(f.get('kind') || 'other'), description: String(f.get('description') || ''), garmentIds: picked, openClaim: f.get('openClaim') === 'on' })}
+          values={(f) => ({ kind: String(f.get('kind') || 'other'), description: String(f.get('description') || ''), garmentIds: picked, openClaim: wantClaim })}
           after={(d) => setClaimIssue(d.issueId)}
           say={(d) => (d.claimId ? 'Issue reported and claim opened. Find it under Issues and claims.' : 'Issue reported.')}
         >
@@ -37,7 +38,7 @@ export function ReportIssue({ orderId, ticketNumber, pieces, canClaim, redoable,
           <PieceList pieces={pieces} picked={picked} toggle={toggle} />
           {canClaim && (
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" name="openClaim" className="size-5" /> Also open a claim for the customer
+              <Checkbox checked={wantClaim} onCheckedChange={(v) => setWantClaim(v === true)} aria-label="Also open a claim for the customer" /> Also open a claim for the customer
             </label>
           )}
         </Act>
@@ -56,7 +57,7 @@ export function ReportIssue({ orderId, ticketNumber, pieces, canClaim, redoable,
             idempotent
             label="Create redo order"
             disabled={picked.length === 0}
-            values={(f) => ({ garmentIds: picked, reason: String(f.get('reason') || ''), issueId: String(f.get('issueId') || claimIssue || '') || undefined })}
+            values={(f) => ({ garmentIds: picked, reason: String(f.get('reason') || ''), issueId: [String(f.get('issueId') || ''), claimIssue].find((v) => v && v !== '__default') || undefined })}
             after={(d) => setMade({ orderId: d.orderId, ticketNumber: d.ticketNumber })}
             say={(d) => `Redo order ${d.ticketNumber} created.`}
           >

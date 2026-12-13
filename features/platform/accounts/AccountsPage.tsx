@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Page } from '../shell/Page'
-import { Section } from '../lib/ui'
+import { Input, Section, inputClass } from '../lib/ui'
 import { money, label } from '../lib/format'
 import { readAccounts, readOp } from './ops'
 import { StatementsButton } from './StatementsButton'
@@ -18,7 +18,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       <form className="flex flex-wrap items-end gap-3" action="/dashboard/platform/accounts">
         <label className="grid min-w-0 flex-1 gap-2 text-sm sm:max-w-sm">
           Account name or number
-          <input name="query" defaultValue={query} className="h-11 w-full min-w-0 rounded-md border bg-background px-3" />
+          <Input name="query" defaultValue={query} className={inputClass} />
         </label>
         <button className="h-11 rounded-md border px-4 text-sm" type="submit">Search</button>
       </form>
