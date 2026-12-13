@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 
 import { DRIVER_ROLE, MANAGER_ROLE } from '../../features/keystone/access'
-import { addDays } from '../../features/keystone/utils/business'
+import { addDays, businessDay } from '../../features/keystone/utils/business'
 import { assignStops, availableSlots, cancelStop, checkServiceArea, completeStop, createPickupForCustomer, deliveryBoard, failStop, myRun, receiveAtLocation, rescheduleStop, saveRecurringPickup, scheduleDelivery, startRun, startStop, generateRecurringPickups, unassignStops } from '../../features/keystone/utils/delivery'
 import { saveCustomer } from '../../features/keystone/utils/customers'
 import { detailOrder } from '../../features/keystone/utils/orders'
 import { addOrderPhoto } from '../../features/keystone/utils/photos'
 import { markReady, startProcessing } from '../../features/keystone/utils/workflow'
-import { key, makeCustomer, makeStaff, makeStore, order, prisma, type Store } from './helpers'
+import { BASE_SETUP, key, makeCustomer, makeStaff, makeStore, order, prisma, type Store } from './helpers'
 
 /**
  * Milestone 5: routes and windows, pickup requests, stops, runs, the driver's
@@ -164,7 +164,8 @@ test('a repeat pickup books tomorrow, can be skipped by date, and the job runs o
   const saved = await saveRecurringPickup(prisma, store.manager.session, { customerId: c.id, slotId: slot.id, frequency: 'weekly', bagCount: 1 })
   assert.equal(saved.status, 'active')
   // Make tomorrow the day it is due, then run the job twice.
-  const tomorrow = addDays(new Date().toISOString().slice(0, 10), 1)
+  // The store's own day (America/New_York), the one the job uses; the UTC date is a day ahead for part of every evening.
+  const tomorrow = addDays(businessDay({ timezone: BASE_SETUP.business.timezone! }), 1)
   await prisma.recurringPickup.update({ where: { id: saved.recurringId }, data: { nextDate: new Date(`${tomorrow}T00:00:00Z`), slotId: (await prisma.routeSlot.findFirstOrThrow({ where: { routeId: slot.routeId, weekday: new Date(`${tomorrow}T12:00:00Z`).getUTCDay() } })).id } })
   const first = await generateRecurringPickups(prisma)
   const second = await generateRecurringPickups(prisma)
