@@ -5,17 +5,20 @@ import { Section } from '../lib/ui'
 import { money as formatMoney, label } from '../lib/format'
 import { CustomerForm } from './CustomerForm'
 import { CustomerMoney } from './CustomerMoney'
+import { CustomerConsent } from './CustomerConsent'
+import { readOp } from '../accounts/ops'
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const r = await read('customerDetail', { id })
   if (!r.success) return <Page title="Customer" error={r.error} />
   const d = r.data,
     c = d.customer
-  const settings = await read('setupStatus')
+  const [settings, store] = await Promise.all([read('setupStatus'), readOp('publicStore')])
+  const pub = store.success ? store.data : {}
   const s = settings.data || {}
   const money = (n: number) => formatMoney(n, s.currencyCode || 'USD', s.locale || 'en-US')
   return (
-    <Page title={c.firstName + ' ' + c.lastName}>
+    <Page title={c.firstName + ' ' + c.lastName} settings={s}>
       <div className="flex flex-wrap gap-4">
         <Link className="underline" href={'/dashboard/platform/checkout?customerId=' + id}>
           Pickup / take payment
@@ -50,6 +53,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <p>No credit entries.</p>
         )}
       </Section>
+      <CustomerConsent customer={c} cards={d.cards} autoText={pub.autoChargeConsentText || ''} autoTextId={pub.autoChargeConsentTextId || ''} smsText={pub.smsConsentText || ''} />
       <CustomerMoney customerId={id} cards={d.cards} connected={Boolean(s.cardPayments)} />
       <Section title="Addresses">
         {d.addresses.map((a: any) => (
