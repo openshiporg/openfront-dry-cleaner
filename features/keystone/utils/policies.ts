@@ -103,6 +103,8 @@ export async function seedPolicyTexts(tx: Tx, settings: StoreSettings, facts: Po
     // The old built-in sentence counts as "never written by a person": it is replaced, not kept.
     const untouched = mark === undefined ? current === '' || current === LEGACY_UNCLAIMED : mark !== 'edited' && (opts.refresh ? current === '' || mark === hash(current) : current === '')
     if (!untouched) continue
+    // Already the wording this would write: nothing to rewrite.
+    if (current === wording[key] && mark === hash(current)) continue
     data[key] = wording[key]
     nextState[key] = hash(wording[key])
     wrote.push(key)
