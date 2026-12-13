@@ -1,4 +1,5 @@
 'use client'
+import { ClaimPolicy } from '../components/Policies'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { command, money, type Order, type Profile } from '../lib/api'
@@ -11,7 +12,7 @@ export function PaymentReturn({ refresh }: { refresh: ()=>void }) {
 }
 const PROBLEMS: [string,string][]=[['missing_piece','A piece is missing'],['damage','A piece is damaged'],['stain_remains','A stain is still there'],['press_quality','Pressing is not right'],['wrong_item_returned','Wrong item returned'],['late','My order is late'],['billing','A question about the bill'],['other','Something else']]
 export function ReportProblem({ orderId }: { orderId: string }) {
-  return <section className="sf-panel"><h3>Report a problem</h3><ActionForm label="Send report" doneText={r=>{const x=r as {claimPath?:string|null;replayed?:boolean};return <>{x.replayed?'We already have this report. ':'Thank you, we have your report and will be in touch. '}{x.claimPath&&<Link className="sf-link" href={x.claimPath}>See your claim</Link>}</>}} action={f=>command('reportProblem','$orderId:ID!,$kind:String,$text:String,$wantsClaim:Boolean','orderId:$orderId,kind:$kind,text:$text,wantsClaim:$wantsClaim',{orderId,kind:String(f.get('kind')||'other'),text:String(f.get('text')||''),wantsClaim:f.get('wantsClaim')==='on'},true)}><label>What went wrong<select name="kind" defaultValue="other">{PROBLEMS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><label>Tell us what happened<textarea name="text" rows={3} maxLength={2000} required/></label><label><input type="checkbox" name="wantsClaim"/>I would like to make a claim for a piece</label></ActionForm></section>
+  return <section className="sf-panel"><h3>Report a problem</h3><ClaimPolicy /><ActionForm label="Send report" doneText={r=>{const x=r as {claimPath?:string|null;replayed?:boolean};return <>{x.replayed?'We already have this report. ':'Thank you, we have your report and will be in touch. '}{x.claimPath&&<Link className="sf-link" href={x.claimPath}>See your claim</Link>}</>}} action={f=>command('reportProblem','$orderId:ID!,$kind:String,$text:String,$wantsClaim:Boolean','orderId:$orderId,kind:$kind,text:$text,wantsClaim:$wantsClaim',{orderId,kind:String(f.get('kind')||'other'),text:String(f.get('text')||''),wantsClaim:f.get('wantsClaim')==='on'},true)}><label>What went wrong<select name="kind" defaultValue="other">{PROBLEMS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><label>Tell us what happened<textarea name="text" rows={3} maxLength={2000} required/></label><label><input type="checkbox" name="wantsClaim"/>I would like to make a claim for a piece</label></ActionForm></section>
 }
 export function OrderView({ order:o, signedIn, refresh }: { order: Order; signedIn: boolean; refresh: ()=>void }) {
  const [manage,setManage]=useState<string>('')

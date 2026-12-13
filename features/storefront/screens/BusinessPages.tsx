@@ -1,4 +1,5 @@
 'use client'
+import { ClaimPolicy } from '../components/Policies'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { command, money } from '../lib/api'
@@ -51,6 +52,7 @@ export function ClaimPage({ token }: { token: string }) {
   return <Page title={`Claim ${c.number}`} intro={`Ticket #${c.ticketNumber}`}>
     <div className="sf-row"><span className="sf-status">{label(c.status)}</span></div>
     <Notice>{CLAIM_TEXT[c.status] || label(c.status)}</Notice>
+    <ClaimPolicy />
     {c.customerStatement && <section className="sf-panel"><h2>What you told us</h2><p>{c.customerStatement}</p></section>}
     {c.lines.length > 0 && <section className="sf-panel"><h2>Pieces</h2><table className="sf-table"><thead><tr><th>Piece</th><th>Offered</th></tr></thead><tbody>{c.lines.map(l => <tr key={l.lineId}><td>{l.description || l.piece || 'Piece'}{l.condition && <small className="sf-muted" style={{ display: 'block' }}>{label(l.condition)}</small>}</td><td>{money(l.amount, c.currencyCode)}</td></tr>)}</tbody></table></section>}
     {c.offeredAmount != null && ['offered', 'accepted', 'settled', 'rejected_by_customer'].includes(c.status) && <section className="sf-panel"><h2>Our offer</h2><p><strong>{money(c.offeredAmount, c.currencyCode)}</strong>{c.method && <> by {label(c.method).toLowerCase()}</>}</p>{c.waiveOrderCharges && <p>We will also waive the charges on this order.</p>}{c.settledAmount != null && c.status === 'settled' && <p>Settled: {money(c.settledAmount, c.currencyCode)}</p>}</section>}
