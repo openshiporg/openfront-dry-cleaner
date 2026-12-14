@@ -30,7 +30,7 @@ export function AccountTerms({ account: a, priceLists = [] }: { account?: any; p
           creditLimitAmount: cents(f, 'creditLimit'), discountBps: Math.round(Number(text(f, 'discount') || 0) * 100),
           taxExempt: f.get('taxExempt') === 'on', taxExemptNote: text(f, 'taxExemptNote'),
           requireReference: f.get('requireReference') === 'on', referenceLabel: text(f, 'referenceLabel'), notes: text(f, 'notes'),
-          ...(priceLists.length ? { priceListId: text(f, 'priceListId') || null } : {}),
+          ...(priceLists.length ? { priceListId: priceLists.some((l) => l.id === text(f, 'priceListId')) ? text(f, 'priceListId') : null } : {}),
         },
       })}
       say={(d) => (d.created ? `Account ${d.accountNumber} created.` : 'Terms saved.')}

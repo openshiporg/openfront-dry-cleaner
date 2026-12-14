@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { Section } from '../lib/ui'
 import { readOp } from '../accounts/ops'
-import { POLICY_LABELS, ReseedButton, wordingState, type PolicyData } from './PolicyEditor'
+import { ReseedButton } from './PolicyEditor'
+import { POLICY_LABELS, wordingState, type PolicyData } from './policy-labels'
 
 /** The Policies step of setup: what wording was written from the business's details, and what still needs the owner. */
 export async function PolicyStep() {
