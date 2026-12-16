@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Notice, useStore } from './Shell'
@@ -17,5 +17,79 @@ export function SlotPicker({ postalCode, kind='pickup', orderId, token, onSelect
   const store=useStore(); const reach=store?.phone?<>Please call us on <a className="sf-link" href={`tel:${store.phone}`}>{store.phone}</a> or visit us at the counter.</>:<>Please contact the shop or visit us at the counter.</>
   const postalInput = useRef<HTMLInputElement>(null)
   const [slots,setSlots]=useState<Slots|null>(null); const [error,setError]=useState('');const [busy,setBusy]=useState(false)
-  return <div className="sf-form"><label>Postal code<Input name="slotPostalCode" defaultValue={postalCode} ref={postalInput} readOnly={busy} onChange={()=>{setSlots(null);setError('')}}/></label><Button type="button" variant="outline" disabled={busy} onClick={async()=>{setSlots(null);setBusy(true);setError('');try{const postal=postalInput.current?.value ?? '';const area=await command<{served:boolean}>('checkServiceArea','$postalCode:String!','postalCode:$postalCode',{postalCode:postal});if(!area.served){setSlots({served:false,days:[]});return}setSlots(await command<Slots>('availableSlots','$postalCode:String,$kind:String,$orderId:ID,$token:String','postalCode:$postalCode,kind:$kind,orderId:$orderId,token:$token',{postalCode:postal,kind,orderId,token}))}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>{busy?'Checking…':'Check area & available times'}</Button>{error && <Notice error>{error}</Notice>}{slots && !slots.served && <Notice>We do not collect from this postal code yet. {reach}</Notice>}{slots?.served && !slots.days.some(d=>d.slots.some(s=>!s.full)) && <Notice>No pickup windows are open in the next two weeks. {reach}</Notice>}{slots?.days.map(d=><fieldset key={d.date}><legend>{d.date}</legend>{d.slots.map(s=><label className="sf-slot" key={s.slotId}><input type="radio" name="window" required value={`${d.date}|${s.slotId}`} disabled={s.full} onChange={()=>onSelect?.(s.slotId,d.date)}/>{s.startTime} to {s.endTime}{s.full?' · Full':''}</label>)}</fieldset>)}</div>
+  const [choice, setChoice] = useState<{ postal: string; date: string; id: string } | null>(null)
+  const [lost, setLost] = useState(false)
+  const revision = useRef(0)
+  useEffect(() => {
+    const form = postalInput.current?.form
+    if (!form) return
+    const reset = () => {
+      revision.current++
+      setSlots(null)
+      setChoice(null)
+      setLost(false)
+      setError('')
+    }
+    form.addEventListener('reset', reset)
+    return () => form.removeEventListener('reset', reset)
+  }, [])
+  function changePostal() {
+    revision.current++
+    if (choice) setLost(true)
+    setChoice(null)
+    setSlots(null)
+    setError('')
+  }
+  async function checkTimes() {
+    const postal = postalInput.current?.value ?? ''
+    const check = ++revision.current
+    const current = () => check === revision.current && postalInput.current?.value === postal
+    setSlots(null)
+    setChoice(null)
+    setBusy(true)
+    setError('')
+    if (choice) setLost(true)
+    try {
+      const area = await command<{ served: boolean }>('checkServiceArea', '$postalCode:String!', 'postalCode:$postalCode', { postalCode: postal })
+      if (!current()) return
+      if (!area.served) {
+        setSlots({ served: false, days: [] })
+        return
+      }
+      const next = await command<Slots>('availableSlots', '$postalCode:String,$kind:String,$orderId:ID,$token:String',
+        'postalCode:$postalCode,kind:$kind,orderId:$orderId,token:$token', { postalCode: postal, kind, orderId, token })
+      if (!current()) return
+      setSlots(next)
+      if (choice && choice.postal === postal && next.served && next.days.some(day =>
+        day.date === choice.date && day.slots.some(slot => slot.slotId === choice.id && !slot.full))) {
+        setChoice(choice)
+        setLost(false)
+      }
+    } catch (e) {
+      if (current()) setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="sf-form">
+    <label>Postal code<Input name="slotPostalCode" defaultValue={postalCode} ref={postalInput} readOnly={busy} onChange={changePostal}/></label>
+    <Button type="button" variant="outline" disabled={busy} onClick={checkTimes}>{busy ? 'Checking…' : 'Check area & available times'}</Button>
+    {error && <Notice error>{error}</Notice>}
+    {lost && !busy && <p role="status">Previous selection cleared. Choose an available time.</p>}
+    {slots && !slots.served && <Notice>We do not collect from this postal code yet. {reach}</Notice>}
+    {slots?.served && !slots.days.some(d => d.slots.some(s => !s.full)) && <Notice>No pickup windows are open in the next two weeks. {reach}</Notice>}
+    {slots?.served && slots.days.map(d => <fieldset key={d.date}>
+      <legend>{d.date}</legend>
+      {d.slots.map(s => <label className="sf-slot" key={s.slotId}>
+        <input type="radio" name="window" required value={`${d.date}|${s.slotId}`} disabled={s.full}
+          checked={choice?.date === d.date && choice.id === s.slotId}
+          onChange={() => {
+            setChoice({ postal: postalInput.current?.value ?? '', date: d.date, id: s.slotId })
+            setLost(false)
+            onSelect?.(s.slotId, d.date)
+          }}/>
+        {s.startTime} to {s.endTime}{s.full ? ' · Full' : ''}
+      </label>)}
+    </fieldset>)}
+  </div>
 }
