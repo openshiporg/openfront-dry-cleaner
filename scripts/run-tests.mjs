@@ -36,7 +36,7 @@ for (let attempt = 1; attempt <= 5 && !migrated; attempt++) {
   if (!migrated && attempt < 5) spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'])
 }
 if (!migrated) process.exit(1)
-const files = only.length ? db : [...unit, ...db]
+const files = only.length ? db : [...unit, `${dir}/slot-recheck.test.cjs`, ...db]
 const status = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', ...files], { stdio: 'inherit', env }).status ?? 1
 rmSync(uploads, { recursive: true, force: true })
 process.exit(status)

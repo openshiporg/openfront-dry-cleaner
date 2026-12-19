@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const dom = new (require('jsdom').JSDOM)('<main></main>')
 global.window = dom.window
 global.document = window.document
+if (typeof global.navigator === 'undefined') global.navigator = window.navigator
 global.FormData = window.FormData
 global.IS_REACT_ACT_ENVIRONMENT = true
 const React = require('react')
@@ -61,7 +62,9 @@ async function fixture() {
   }
   await check(); choose(date+'|A'); assert.deepEqual(selected(),[date+'|A'])
   const refresh=async result=>{
-    const gate=Promise.withResolvers(); reply=gate.promise
+    const gate = {}
+    gate.promise = new Promise(resolve => { gate.resolve = resolve })
+    reply = gate.promise
     await check(); assert.equal(button.disabled,true); cleared()
     await act(async()=>{gate.resolve(result);await gate.promise})
     assert.equal(button.disabled,false)
