@@ -25,6 +25,7 @@ export function SlotPicker({ postalCode, kind='pickup', orderId, token, onSelect
     if (!form) return
     const reset = () => {
       revision.current++
+      setBusy(false)
       setSlots(null)
       setChoice(null)
       setLost(false)
@@ -35,6 +36,7 @@ export function SlotPicker({ postalCode, kind='pickup', orderId, token, onSelect
   }, [])
   function changePostal() {
     revision.current++
+    setBusy(false)
     if (choice) setLost(true)
     setChoice(null)
     setSlots(null)
@@ -68,11 +70,11 @@ export function SlotPicker({ postalCode, kind='pickup', orderId, token, onSelect
     } catch (e) {
       if (current()) setError((e as Error).message)
     } finally {
-      setBusy(false)
+      if (check === revision.current) setBusy(false)
     }
   }
   return <div className="sf-form">
-    <label>Postal code<Input name="slotPostalCode" defaultValue={postalCode} ref={postalInput} readOnly={busy} onChange={changePostal}/></label>
+    <label>Postal code<Input name="slotPostalCode" defaultValue={postalCode} ref={postalInput} onChange={changePostal}/></label>
     <Button type="button" variant="outline" disabled={busy} onClick={checkTimes}>{busy ? 'Checking…' : 'Check area & available times'}</Button>
     {error && <Notice error>{error}</Notice>}
     {lost && !busy && <p role="status">Previous selection cleared. Choose an available time.</p>}

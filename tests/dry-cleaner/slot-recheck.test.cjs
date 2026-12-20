@@ -69,7 +69,7 @@ async function fixture() {
     await act(async()=>{gate.resolve(result);await gate.promise})
     assert.equal(button.disabled,false)
   }
-  return {check,selected,status,choose,edit,cleared,refresh,picks,form}
+  return {check,selected,status,choose,edit,cleared,refresh,picks,form,button,postal}
 }
 test('same postal restores exactly one enabled date and ID after reorder, never while pending',async()=>{
   const f=await fixture(); await f.refresh(reordered)
@@ -102,4 +102,22 @@ test('failed recheck or unserved area never revives a previous choice',async()=>
   const f=await fixture();served=false;await f.check();f.cleared();assert.ok(f.status())
   served=true;reply=list(first);await f.check();f.choose(date+'|B')
   reply={then(_,reject){reject(new Error('offline fixture'))}};await f.check();f.cleared();assert.ok(f.status())
+})
+for (const reset of [false,true]) test((reset?'reset':'postal edit')+' releases a pending check; an older reply cannot unlock or replace the next one',async()=>{
+  const f=await fixture()
+  let finishOld,finishNew
+  reply=new Promise(resolve=>{finishOld=resolve})
+  await f.check();assert.equal(f.button.disabled,true);f.cleared()
+  if(reset) act(()=>f.form.reset())
+  else {assert.equal(f.postal.readOnly,false);f.edit('ZIP-B')}
+  assert.equal(f.button.disabled,false);f.cleared()
+  reply=new Promise(resolve=>{finishNew=resolve})
+  await f.check();assert.equal(f.button.disabled,true)
+  await act(async()=>{finishOld(list(first))})
+  assert.equal(f.button.disabled,true);f.cleared()
+  assert.equal(f.form.querySelector('input[type=radio]'),null)
+  await act(async()=>{finishNew(list({date:other,slots:[slot('C')]}))})
+  assert.equal(f.button.disabled,false);f.choose(other+'|C')
+  assert.deepEqual(f.selected(),[other+'|C'])
+  assert.equal(checks.at(-1)[1],reset?'ZIP-A':'ZIP-B')
 })
