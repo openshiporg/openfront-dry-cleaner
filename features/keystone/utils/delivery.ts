@@ -846,23 +846,46 @@ export async function recurringPickups(prisma: PrismaClient, session: Session | 
  * Leaves out one date of a repeat pickup. If that date's order is already
  * booked and not yet collected, it is cancelled and its window freed.
  */
-export async function skipRecurringDate(tx: Tx, settings: StoreSettings, recurringId: string, dateInput: string, actor: StopActor) {
-  const r = await tx.recurringPickup.findUnique({ where: { id: recurringId } })
-  if (!r || r.status === 'ended') throw new CommandError('That repeat pickup was not found.')
+export async function skipRecurringDate(tx: Tx, recurringId: string, dateInput: string, actor: StopActor, customerId: string, token?: string) {
   const date = dayKey(dateInput)
-  if (date < businessDay(settings)) throw new CommandError('That date has passed.')
-  const skips = [...new Set([...(Array.isArray(r.skipDates) ? (r.skipDates as string[]) : []), date])].filter((d) => d >= businessDay(settings)).sort().slice(0, 60)
-  let cancelledOrderId: string | null = null
-  const booked = await tx.deliveryStop.findFirst({ where: { recurringId: r.id, kind: 'pickup', date: dayToDate(date), status: { in: ['scheduled', 'assigned'] } }, select: { orderId: true } })
-  if (booked) {
-    await locks.order(tx, booked.orderId)
-    const order = await tx.order.findUniqueOrThrow({ where: { id: booked.orderId } })
-    if (order.status === 'pickup_requested') { await cancelUncollected(tx, order, actor, 'Repeat pickup skipped'); cancelledOrderId = order.id }
+  if (date !== dateInput || dateToDay(dayToDate(date)) !== date) throw new CommandError('Choose a valid pickup date.')
+  const key = 'recurring:' + recurringId + ':' + date
+  // Serialize with generation before looking for a booking. Lock order: key, order, customer.
+  await locks.key(tx, 'order:' + key)
+  const seen = await tx.order.findUnique({ where: { idempotencyKey: key }, select: { id: true } })
+  if (seen) await locks.order(tx, seen.id)
+  await locks.customer(tx, customerId)
+  const r = await tx.recurringPickup.findUnique({ where: { id: recurringId }, include: { slot: { select: { startTime: true } } } })
+  if (!r || r.customerId !== customerId || (token !== undefined && r.publicToken !== token) || r.status === 'ended') throw new CommandError('That repeat pickup was not found.')
+  const settings = await tx.storeSettings.findUnique({ where: { id: 1 } })
+  if (!settings || settings.customerCancelCutoffHours < 0) throw new CommandError('Please call the shop to check your pickup.')
+  const today = businessDay(settings)
+  if (date < today) throw new CommandError('That date has passed.')
+  const previous = Array.isArray(r.skipDates) ? r.skipDates as string[] : []
+  const nextDay = dateToDay(r.nextDate)
+  const stops = await tx.deliveryStop.findMany({ where: { recurringId, kind: 'pickup', date: dayToDate(date) }, take: 2,
+    select: { orderId: true, customerId: true, status: true, windowStart: true } })
+  const booked = stops[0]
+  const changed = () => new CommandError('This pickup has changed. Please call us to check it.')
+  if (stops.length > 1 || (booked && (booked.orderId !== seen?.id || booked.customerId !== customerId))) throw changed()
+  const order = seen ? await tx.order.findUniqueOrThrow({ where: { id: seen.id } }) : null
+  if (order && (order.customerId !== customerId || order.idempotencyKey !== key || !booked)) throw changed()
+  if (previous.includes(date) && (!order || (order.status === 'cancelled' && booked?.status === 'cancelled'))) {
+    return { recurringId, skipped: date, nextDate: nextDay, cancelledOrderId: order?.id ?? null }
   }
-  let next = r.nextDate
-  if (next && dateToDay(next) === date) next = dayToDate(addDays(date, STEP_DAYS[r.frequency] ?? 7))
+  if (order && (order.status !== 'pickup_requested' || !['scheduled', 'assigned'].includes(booked.status))) throw changed()
+  if (!order && token !== undefined && (nextDay !== date || r.status !== 'active')) throw changed()
+  const start = booked ? booked.windowStart : r.slot?.startTime
+  if (!start || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) throw changed()
+  if (businessWallTime(date, minutesOf(start), settings.timezone).getTime() - Date.now() < settings.customerCancelCutoffHours * 3_600_000) {
+    throw new CommandError('It is too close to the pickup to skip online. Please call us.')
+  }
+  const skips = [...new Set([...previous, date])].filter(d => d >= today).sort()
+  if (skips.length > 60) throw new CommandError('Too many dates to skip. Please call us.')
+  if (order) await cancelUncollected(tx, order, actor, 'Repeat pickup skipped')
+  const next = nextDay === date ? dayToDate(addDays(date, STEP_DAYS[r.frequency] ?? 7)) : r.nextDate
   await tx.recurringPickup.update({ where: { id: r.id }, data: { skipDates: skips as Json, nextDate: next } })
-  return { recurringId: r.id, skipped: date, nextDate: dateToDay(next), cancelledOrderId }
+  return { recurringId, skipped: date, nextDate: dateToDay(next), cancelledOrderId: order?.id ?? null }
 }
 
 /** Cancels an order nobody has collected yet, with its open stops (3.1). The caller holds the order lock. */
@@ -896,14 +919,19 @@ export async function generateRecurringPickups(prisma: PrismaClient) {
     const outbox: Outbox = []
     try {
       await transaction(prisma, async (tx) => {
-        const r = await tx.recurringPickup.findUniqueOrThrow({ where: { id: row.id }, include: { autoDeliverySlot: true } })
-        if (r.status !== 'active' || !r.nextDate || !r.slotId) return
-        const step = STEP_DAYS[r.frequency] ?? 7
-        let date = dateToDay(r.nextDate)!
+        const seen = await tx.recurringPickup.findUniqueOrThrow({ where: { id: row.id } })
+        if (seen.status !== 'active' || !seen.nextDate || !seen.slotId) return
+        const step = STEP_DAYS[seen.frequency] ?? 7
+        let date = dateToDay(seen.nextDate)!
+        if (date > tomorrow) return // another worker advanced this due row
         while (date < today) date = addDays(date, step)
+        const key = 'recurring:' + seen.id + ':' + date
+        await locks.key(tx, 'order:' + key)
+        await locks.customer(tx, seen.customerId)
+        // A skip or edit may have committed while this job waited.
+        const r = await tx.recurringPickup.findUniqueOrThrow({ where: { id: row.id }, include: { autoDeliverySlot: true } })
+        if (r.customerId !== seen.customerId || r.status !== 'active' || !r.slotId || r.frequency !== seen.frequency || dateToDay(r.nextDate) !== dateToDay(seen.nextDate)) return
         if (date > tomorrow) { await tx.recurringPickup.update({ where: { id: r.id }, data: { nextDate: dayToDate(date) } }); return }
-        const key = `recurring:${r.id}:${date}`
-        await locks.key(tx, `order:${key}`)
         const skips = Array.isArray(r.skipDates) ? (r.skipDates as string[]) : []
         let made: BookedPickup | null = await bookedByKey(tx, key)
         let why = ''

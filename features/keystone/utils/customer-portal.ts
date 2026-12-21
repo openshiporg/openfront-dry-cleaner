@@ -230,13 +230,11 @@ export async function claimCustomerAccount(prisma: PrismaClient, input: { token:
 /** A message link leaves out one date of a repeat pickup. The token is the repeat pickup's own. */
 export async function skipRecurringPickup(prisma: PrismaClient, input: { token: string; date: string }) {
   const token = cleanText(input.token, 200)
-  if (token.length < 20) throw new CommandError('That link is not valid.')
-  const settings = await getSettings(guarded(prisma))
+  if (token !== input.token || !/^[A-Za-z0-9_-]{32}$/.test(token)) throw new CommandError('That link is not valid.')
   return transaction(prisma, async (tx) => {
     const r = await tx.recurringPickup.findUnique({ where: { publicToken: token }, select: { id: true, customerId: true } })
     if (!r) throw new CommandError('That link is not valid.')
-    await locks.customer(tx, r.customerId)
-    return skipRecurringDate(tx, settings, r.id, input.date, asCustomer(r.customerId))
+    return skipRecurringDate(tx, r.id, input.date, asCustomer(r.customerId), r.customerId, token)
   })
 }
 
@@ -496,11 +494,9 @@ export async function pauseMyRecurringPickup(prisma: PrismaClient, session: Sess
 /** S9 "skip one" when signed in. */
 export async function skipMyRecurringPickup(prisma: PrismaClient, session: Session | undefined, input: { date: string }) {
   const c = await mine(prisma, session)
-  const s = await getSettings(guarded(prisma))
   return transaction(prisma, async (tx) => {
-    await locks.customer(tx, c.id)
     const r = await recurringOf(tx, c.id)
     if (!r) throw new CommandError('You have no repeat pickup yet.')
-    return skipRecurringDate(tx, s, r.id, input.date, asCustomer(c.id))
+    return skipRecurringDate(tx, r.id, input.date, asCustomer(c.id), c.id)
   })
 }
