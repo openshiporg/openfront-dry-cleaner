@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { read } from '../lib/data'
 import { Page } from '../shell/Page'
+import { Retry } from '../shell/Retry'
 import { Section } from '../lib/ui'
 import { label } from '../lib/format'
 import { AlterationsScreen } from './AlterationsScreen'
@@ -32,6 +33,9 @@ export default async function PlantPage({
   )[area]
   const r = await read(op, { locationId })
   const out = area === 'alterations' ? await read('outsourceBoard') : null
+  // The board and its scans use the store in the address. When the list cannot name it, it stays the selected option.
+  const listed = s.locations?.some((l: any) => l.id === locationId)
+  const boardStore = r.data?.locationId === locationId ? r.data?.locationName : null
   return (
     <Page
       title={label(area === 'plant' ? 'plant board' : area)}
@@ -41,7 +45,9 @@ export default async function PlantPage({
       <form className="flex flex-wrap items-end gap-3">
         <label className="grid gap-2 text-sm">
           Store
+          {/* Keyed: an open select falls back to its first option when a refresh removes the selected one. */}
           <select
+            key={`${locationId || ''}:${listed}`}
             className="h-11 rounded border bg-background px-3"
             name="locationId"
             defaultValue={p.locationId || ''}
@@ -49,6 +55,9 @@ export default async function PlantPage({
             <option value="">
               {area === 'plant' || area === 'scan' ? 'All stores' : 'Default location'}
             </option>
+            {locationId && !listed && (
+              <option value={locationId}>{boardStore || 'Current store (name unavailable)'}</option>
+            )}
             {s.locations?.map((l: any) => (
               <option key={l.id} value={l.id}>
                 {l.name}
@@ -58,6 +67,14 @@ export default async function PlantPage({
         </label>
         <button className="h-11 rounded border px-4">Apply</button>
       </form>
+      {!settings.success && (
+        <div className="grid justify-items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
+          <p role="alert" className="text-sm">
+            The store list could not be loaded. The store shown above has not changed.
+          </p>
+          <Retry />
+        </div>
+      )}
       {r.success && (
         <>
           {area === 'plant' ? (
