@@ -17,9 +17,11 @@ export function AssemblyScreen({ data, locationId }: { data: any; locationId?: s
     const result = await runOperation('assembleGarment', { locationId, code })
     if (!result.success) {
       setErrors((previous) => [{ code, error: result.error || 'Scan refused.' }, ...previous])
+      // The big slot number must never belong to an earlier piece than the one in hand.
+      setLast({ failedCode: code })
       return
     }
-    setLast(result.data)
+    setLast(result.data && { ...result.data, scannedCode: code })
     router.refresh()
   })
 
@@ -32,11 +34,16 @@ export function AssemblyScreen({ data, locationId }: { data: any; locationId?: s
             {entry.code} · {entry.error}
           </p>
         ))}
-        {errors.length > 0 && <Btn onClick={() => setErrors([])}>Clear errors</Btn>}
-        {last && (
+        {errors.length > 0 && <Btn onClick={() => { setErrors([]); setLast((shown: any) => (shown?.failedCode ? null : shown)) }}>Clear errors</Btn>}
+        {last?.failedCode && (
+          <div role="status" className="rounded-xl border-2 border-destructive p-6">
+            <p className="text-2xl font-bold">No slot confirmed for {last.failedCode}</p>
+          </div>
+        )}
+        {last && !last.failedCode && (
           <div role="status" className="rounded-xl bg-primary p-6 text-primary-foreground">
-            <p>Slot</p>
-            <p className="text-7xl font-bold">{last.slotLabel}</p>
+            <p>Slot for {last.scannedCode}</p>
+            <p className="text-7xl font-bold">{last.slotLabel ?? 'No slot'}</p>
             <p className="text-2xl">
               {last.assembledCount} of {last.pieceCount}
             </p>
